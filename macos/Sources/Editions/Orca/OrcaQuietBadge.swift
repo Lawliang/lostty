@@ -30,6 +30,7 @@ enum OrcaAgentState {
     @MainActor static func start() {
         OrcaHookSeed.shared.start()
         AgentStaleness.shared.start()
+        OrcaNotices.shared.start()
     }
 }
 #endif

@@ -53,6 +53,7 @@ final class TerminalNotices: ObservableObject {
     /// request and the reply.
     func requestEnded(pane: UUID, path: String, since: Date) {
         guard awaiting.contains(pane), let surface = (NSApp.delegate as? AppDelegate)?.findSurface(forUUID: pane) else { return }
+        let ended = Date()
         let title = Self.title(surface.title)
         let wait = ClaudeRuntime.shared.waits[pane] ?? .finished
         let pwd = SkinsRuntime.shared.manager.panes[pane]?.pwd
@@ -64,7 +65,10 @@ final class TerminalNotices: ObservableObject {
                 if let conversation { recap = await RequestRecap.read(conversation, since: since) }
                 return (pwd.flatMap { ProjectLabel.read(pwd: $0) }, recap)
             }.value
-            post(TerminalNotice(pane: pane, title: title, project: project, recap: recap, wait: wait))
+            // Orca: its notification policy, and a banner while Lostty is behind.
+            OrcaNotices.shared.turnEnded(TerminalNotice(pane: pane, title: title, project: project, recap: recap, wait: wait), at: ended) {
+                self.post($0)
+            }
         }
     }
 
