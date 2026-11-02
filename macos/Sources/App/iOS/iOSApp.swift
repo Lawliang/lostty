@@ -6,6 +6,7 @@ struct Ghostty_iOSApp: App {
     @StateObject private var ghostty_app: Ghostty.App
     // Lostty Mobile: sessions, settings, key and reconnects.
     @StateObject private var store = MobileStore()
+    @UIApplicationDelegateAdaptor(OrcaAppDelegate.self) private var orcaDelegate
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -15,6 +16,7 @@ struct Ghostty_iOSApp: App {
         // Before any terminal looks up its font.
         BundledTerminalFonts.register()
         _ghostty_app = StateObject(wrappedValue: Ghostty.App())
+        OrcaPhone.start()
     }
 
     var body: some Scene {

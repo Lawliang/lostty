@@ -52,7 +52,9 @@ enum NewWindowChoice {
             if let folder {
                 let surface = restart(controller, in: folder, config: config)
                 // A new worktree is for new work: Claude starts in it.
-                if worktree, let surface { SessionRestore.type("claude", into: surface.id) }
+                if worktree, let surface, let line = RepoSetup.firstLine(in: folder, command: "claude") {
+                    SessionRestore.type(line, into: surface.id)
+                }
             } else if let surface = controller.focusedSurface {
                 Ghostty.moveFocus(to: surface)
             }
@@ -137,11 +139,7 @@ struct NewWindowRepo: Equatable {
         guard let name = (1...999).lazy.map({ "wt-\($0)" }).first(where: { !taken($0) }) else {
             return .failure(Failure(message: "No free worktree name."))
         }
-        return WorktreeMaker.make(branch: name, in: repo.checkout).mapError { Failure(message: $0.message) }.map { path in
-            let base = run(["rev-parse", "HEAD"], in: path).stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-            _ = run(["config", "branch.\(name).lostty-base", base], in: path)
-            return path
-        }
+        return WorktreeMaker.make(branch: name, in: repo.checkout, placeholder: true).mapError { Failure(message: $0.message) }
     }
 
     private static func run(_ args: [String], in dir: String) -> ProcessResult {

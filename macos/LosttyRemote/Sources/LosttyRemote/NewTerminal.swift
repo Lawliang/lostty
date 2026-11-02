@@ -28,10 +28,16 @@ public struct NewTerminalRequest: Codable, Equatable, Sendable {
     /// The Lostty pane that asked (its `LOSTTY_SURFACE`), when a terminal
     /// on the Mac did: on the canvas, the new terminal opens beside it.
     public var from: String?
+    /// How freely the agent acts; nil: as the owner's own settings say.
+    public var permission: AgentPermission?
+    /// An absolute path on the Mac: the agent starts with this file's text
+    /// as its first message.
+    public var promptFile: String?
 
     public init(
         folder: String, branch: String? = nil, agent: TerminalAgent?, agentOptions: [String]? = nil,
-        model: String? = nil, from: String? = nil, id: String = NewTerminalRequest.newID()
+        model: String? = nil, permission: AgentPermission? = nil, promptFile: String? = nil,
+        from: String? = nil, id: String = NewTerminalRequest.newID()
     ) {
         self.id = id
         self.folder = folder
@@ -39,12 +45,14 @@ public struct NewTerminalRequest: Codable, Equatable, Sendable {
         self.agent = agent
         self.agentOptions = agentOptions
         self.model = model
+        self.permission = permission
+        self.promptFile = promptFile
         self.from = from
     }
 
     /// What the new terminal types first, if anything.
     public var startCommand: String? {
-        agent?.commandLine(Set(agentOptions ?? []), model: model)
+        agent?.commandLine(Set(agentOptions ?? []), model: model, permission: permission, promptFile: promptFile)
     }
 
     public static func newID() -> String {
@@ -64,7 +72,8 @@ public struct NewTerminalRequest: Codable, Equatable, Sendable {
         guard let request = try? JSONDecoder().decode(Self.self, from: Data(encoded.utf8)),
               Self.isID(request.id), request.folder.hasPrefix("/"),
               request.branch.map(BranchName.isValid) ?? true,
-              request.model.map(AgentModel.isName) ?? true else { return nil }
+              request.model.map(AgentModel.isName) ?? true,
+              request.promptFile.map { $0.hasPrefix("/") && !$0.contains("\n") } ?? true else { return nil }
         self = request
     }
 
@@ -131,11 +140,73 @@ public enum TerminalAgent: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// Settings for a Codex that Lostty types into: keys typed quickly
+    /// aren't taken for a paste, and no update prompt waits at the start.
+    /// Before any subcommand.
+    var drivenArguments: [String] {
+        switch self {
+        case .claude: []
+        case .codex: ["-c", "disable_paste_burst=true", "-c", "check_for_update_on_startup=false"]
+        }
+    }
+
+    public func permissionArguments(_ permission: AgentPermission) -> [String] {
+        switch (self, permission) {
+        case (.claude, .ask): ["--permission-mode", "default"]
+        case (.claude, .edits): ["--permission-mode", "acceptEdits"]
+        case (.claude, .auto): ["--permission-mode", "auto"]
+        case (.claude, .full): ["--dangerously-skip-permissions"]
+        case (.codex, .ask): ["-a", "on-request", "-s", "read-only"]
+        case (.codex, .edits): ["-a", "on-request", "-s", "workspace-write"]
+        case (.codex, .auto): ["--approve-for-me"]
+        case (.codex, .full): ["--dangerously-bypass-approvals-and-sandbox"]
+        }
+    }
+
+    /// The flags that set how freely the agent acts, and whether each takes
+    /// a value.
+    public var permissionFlags: [String: Bool] {
+        switch self {
+        case .claude: ["--permission-mode": true, "--dangerously-skip-permissions": false,
+                       "--allow-dangerously-skip-permissions": false]
+        case .codex: ["-a": true, "--ask-for-approval": true, "-s": true, "--sandbox": true, "--full-auto": false,
+                      "--approve-for-me": false, "--dangerously-bypass-approvals-and-sandbox": false]
+        }
+    }
+
+    /// Whether `arguments` already say how freely the agent acts.
+    public func setsPermission(_ arguments: [String]) -> Bool {
+        arguments.contains { argument in
+            permissionFlags.keys.contains { argument == $0 || argument.hasPrefix($0 + "=") }
+        }
+    }
+
     /// The command with the options `chosen` (by id) that it has, then
-    /// `model` (after the options: Codex's resume is a subcommand).
-    public func commandLine(_ chosen: Set<String>, model: String? = nil) -> String {
+    /// `permission` unless an option already sets one, then `model` (after
+    /// the options: Codex's resume is a subcommand), then the text of
+    /// `promptFile` as its first message, read by the shell.
+    public func commandLine(
+        _ chosen: Set<String>, model: String? = nil, permission: AgentPermission? = nil, promptFile: String? = nil
+    ) -> String {
+        let options = options.filter { chosen.contains($0.id) }.flatMap(\.arguments)
+        let permission = permission.flatMap { setsPermission(options) ? nil : permissionArguments($0) } ?? []
         let model = model.flatMap { AgentModel.isName($0) ? [modelFlag, $0] : nil } ?? []
-        return ([command] + options.filter { chosen.contains($0.id) }.flatMap(\.arguments) + model).joined(separator: " ")
+        let prompt = promptFile.map { ["\"$(cat \(TmuxRemote.shellQuote($0)))\""] } ?? []
+        return ([command] + drivenArguments + options + permission + model + prompt).joined(separator: " ")
+    }
+}
+
+/// How freely a launched agent acts without asking (Orca's levels).
+public enum AgentPermission: String, Codable, CaseIterable, Sendable {
+    case ask, edits, auto, full
+
+    public var name: String {
+        switch self {
+        case .ask: "Ask First"
+        case .edits: "Accept Edits"
+        case .auto: "Auto"
+        case .full: "Full Access"
+        }
     }
 }
 

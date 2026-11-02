@@ -62,6 +62,7 @@ final class LastSessionStore {
     func conversation(_ pane: UUID, transcript path: String) {
         guard let conversation = PaneConversation.from(transcript: path), conversations[pane] != conversation else { return }
         conversations[pane] = conversation
+        ResumeFlags.shared.note(pane: pane, conversation: conversation)
         noteChange()
     }
 

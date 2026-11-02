@@ -83,7 +83,7 @@ enum SessionRestore {
     private static func continueSession(_ last: LastSession, _ ghostty: Ghostty.App) {
         last.windows.restore(ghostty)
         for (pane, conversation) in last.conversations {
-            guard let id = UUID(uuidString: pane), let command = conversation.resumeCommand else { continue }
+            guard let id = UUID(uuidString: pane), let command = ResumeFlags.shared.resumeCommand(conversation) else { continue }
             type(command, into: id)
         }
     }

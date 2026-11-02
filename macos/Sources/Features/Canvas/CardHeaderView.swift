@@ -94,6 +94,8 @@ final class CardHeaderView: NSView {
         let menu = NSMenu()
         menu.addItem(withTitle: "Move to Window", action: #selector(moveToWindow), keyEquivalent: "").target = self
         menu.addItem(.separator())
+        // Orca: a worktree Lostty made, thrown away.
+        if let discard = WorktreeDiscard.menuItem(for: card) { menu.addItem(discard) }
         menu.addItem(withTitle: "Close Card", action: #selector(closeCard), keyEquivalent: "").target = self
         canvas?.orcaAddReviewItems(to: menu, card: card)
         return menu

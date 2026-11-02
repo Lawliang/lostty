@@ -32,6 +32,9 @@ pub const Agent = enum { claude, codex };
 /// call. PostToolUse (`done`) speaks the handoff's directive and,
 /// after ListAgents, which agents are in the zone, and names a background
 /// shell a Bash call started; SessionStart (`start`) the zone's brief and, after /clear, the handoff.
+/// The Orca edition adds why Claude waits: PermissionRequest prints
+/// nothing, which Claude Code reads as no decision (the dialog shows as
+/// usual); StopFailure and PostCompact output is ignored.
 const claude_events = [_]Event{
     .{ .name = "UserPromptSubmit", .state = "busy" },
     .{ .name = "Stop", .state = "idle" },
@@ -42,14 +45,22 @@ const claude_events = [_]Event{
     .{ .name = "PreToolUse", .state = "tool" },
     .{ .name = "PostToolUse", .state = "done" },
     .{ .name = "SessionStart", .state = "start" },
+    .{ .name = "PermissionRequest", .state = "permission" },
+    .{ .name = "StopFailure", .state = "failed" },
+    .{ .name = "PostCompact", .state = "compacted" },
 };
 
-/// Codex hook events (same hooks.json names). Codex has no session-end
-/// event (Lostty sees the process exit anyway), and PermissionRequest is
-/// left out: a hook there could count as an approval decision.
+/// Codex hook events (same hooks.json names), each command naming Codex.
+/// Codex has no session-end event (Lostty sees the process exit anyway),
+/// and PermissionRequest is left out: a hook there could count as an
+/// approval decision. Interrupt is the one hook an Esc fires; Codex caps
+/// its timeout at 3 seconds.
 const codex_events = [_]Event{
     .{ .name = "UserPromptSubmit", .state = "busy" },
     .{ .name = "Stop", .state = "idle" },
+    .{ .name = "SessionStart", .state = "start" },
+    .{ .name = "PreToolUse", .state = "tool" },
+    .{ .name = "Interrupt", .state = "interrupt", .timeout = 3 },
 };
 
 /// Whether Lostty's agent coordination is on: `"enabled": true` in
@@ -108,8 +119,8 @@ pub fn command(alloc: Allocator, agent: Agent, e: Event) Allocator.Error![]u8 {
     return switch (e.kind) {
         .state => std.fmt.allocPrint(
             alloc,
-            "[ -n \"$LOSTTY_SURFACE\" ] && [ -x \"$LOSTTY_BIN\" ] && \"$LOSTTY_BIN\" +claude-state {s}; exit 0",
-            .{e.state},
+            "[ -n \"$LOSTTY_SURFACE\" ] && [ -x \"$LOSTTY_BIN\" ] && \"$LOSTTY_BIN\" +claude-state {s}{s}; exit 0",
+            .{ e.state, if (agent == .codex) " --agent=codex" else "" },
         ),
         .guard => alloc.dupe(u8, switch (agent) {
             .claude => guard_claude_command,
@@ -554,7 +565,7 @@ test "claude hooks: a user's own status line is kept" {
     try std.testing.expect(std.mem.indexOf(u8, out, "+claude-usage") == null);
 }
 
-test "codex hooks: install adds only the busy and idle events" {
+test "codex hooks: install adds Codex's state events, never PermissionRequest" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -584,7 +595,7 @@ test "codex hooks: preview lists the two events" {
     try std.testing.expect(std.mem.indexOf(u8, out, "statusLine") == null);
 }
 
-test "codex hooks: with coordination on, install adds busy, idle and the guard" {
+test "codex hooks: with coordination on, install adds the state events and the guard" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -742,4 +753,42 @@ test "claude hooks: with coordination off, the guard hook is left out, and taken
         try std.testing.expect(std.mem.indexOf(u8, out, "+guard") == null);
         try std.testing.expect(std.mem.indexOf(u8, out, "+claude-state busy") != null);
     }
+}
+
+test "orca hooks: Claude says why it waits, from three more events" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var root = try parseFixture(a, "{}");
+    try std.testing.expect(try install(a, .claude, .off, &root));
+    const out = try stringify(a, root);
+    try std.testing.expect(std.mem.indexOf(u8, out, "\"PermissionRequest\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out, "+claude-state permission; exit 0") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out, "+claude-state failed; exit 0") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out, "+claude-state compacted; exit 0") != null);
+    // Claude's commands name no agent: Claude is the default.
+    try std.testing.expect(std.mem.indexOf(u8, out, "--agent") == null);
+}
+
+test "orca hooks: every Codex command names Codex, and Interrupt keeps to its cap" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var root = try parseFixture(a, "{}");
+    try std.testing.expect(try install(a, .codex, .off, &root));
+    const hooks = root.object.get("hooks").?.object;
+    for ([_][]const u8{ "UserPromptSubmit", "Stop", "SessionStart", "PreToolUse", "Interrupt" }) |name| {
+        const hook = hooks.get(name).?.array.items[0].object.get("hooks").?.array.items[0];
+        const cmd = hook.object.get("command").?.string;
+        try std.testing.expect(std.mem.endsWith(u8, cmd, " --agent=codex; exit 0"));
+        const timeout = hook.object.get("timeout").?.integer;
+        try std.testing.expect(timeout <= if (std.mem.eql(u8, name, "Interrupt")) @as(i64, 3) else timeout_seconds);
+    }
+    // An install from before names no agent: partial, so Lostty offers the update.
+    var old = try parseFixture(a,
+        \\{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"[ -n \"$LOSTTY_SURFACE\" ] && [ -x \"$LOSTTY_BIN\" ] && \"$LOSTTY_BIN\" +claude-state idle; exit 0","timeout":5}]}]}}
+    );
+    try std.testing.expectEqual(Status.partial, try status(a, .codex, .off, old));
+    try std.testing.expect(try install(a, .codex, .off, &old));
+    try std.testing.expectEqual(Status.installed, try status(a, .codex, .off, old));
 }

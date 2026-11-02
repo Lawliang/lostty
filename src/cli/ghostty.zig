@@ -29,6 +29,7 @@ const tmux_launch = @import("tmux_launch.zig");
 const tmux_rename = @import("tmux_rename.zig");
 const peers = @import("peers.zig");
 const ticket = @import("ticket.zig");
+const open_terminal = @import("open_terminal.zig");
 const agent_watch = @import("agent_watch.zig");
 const visual = @import("editions/orca/visual.zig");
 
@@ -116,6 +117,10 @@ pub const Action = enum {
 
     // Lostty: a feature's agent reports on its zone board ticket.
     ticket,
+
+    // Lostty Orca: open a terminal with an agent in it, from a script or
+    // another agent.
+    @"open-terminal",
 
     // Lostty: follow a Claude Code subagent's transcript, one step a line.
     @"agent-watch",
@@ -211,6 +216,7 @@ pub const Action = enum {
             .@"tmux-rename" => try tmux_rename.run(alloc),
             .peers => try peers.run(alloc),
             .ticket => try ticket.run(alloc),
+            .@"open-terminal" => try open_terminal.run(alloc),
             .@"agent-watch" => try agent_watch.run(alloc),
             .visual => try visual.run(alloc),
         };
@@ -263,6 +269,7 @@ pub const Action = enum {
                 .@"tmux-rename" => tmux_rename.Options,
                 .peers => peers.Options,
                 .ticket => ticket.Options,
+                .@"open-terminal" => open_terminal.Options,
                 .@"agent-watch" => agent_watch.Options,
                 .visual => visual.Options,
             };
@@ -392,6 +399,7 @@ test {
     _ = tmux_rename;
     _ = peers;
     _ = ticket;
+    _ = @import("editions/orca/open_terminal.zig");
     _ = agent_watch;
     _ = visual;
     _ = @import("tmux/naming.zig");

@@ -246,6 +246,7 @@ extension Ghostty {
                     .id(surfaceView.id)
                 GoldDropOverlay(surfaceID: surfaceView.id)
                     .id(surfaceView.id)
+                OrcaQuietBadge(surfaceID: surfaceView.id)
                 if AgentCoordination.isOn { GuardBadgeOverlay(surfaceID: surfaceView.id) }
 
                 // Lostty: a handoff counting down to its clear, with Skip.

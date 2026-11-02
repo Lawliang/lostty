@@ -44,10 +44,25 @@ enum ClaudeMessage {
         return target
     }
 
-    /// An `idle` that is Claude asking permission (`"permission":true`) to
-    /// run the last action, rather than finishing its turn.
-    static func isPermission(_ value: String) -> Bool {
-        object(value)?["permission"] as? Bool == true
+    /// Why an `idle`'s agent waits (`"wait":"question"`); nil for anything
+    /// else, or an `idle` from hooks that don't say.
+    static func wait(_ value: String) -> PaneWait? {
+        guard let object = object(value), object["state"] as? String == "idle",
+              let raw = object["wait"] as? String else { return nil }
+        return PaneWait(rawValue: raw)
+    }
+
+    /// The call an `idle` asks the owner about: `"action":"Asking: Red or blue?"`.
+    static func waitAction(_ value: String) -> String? {
+        guard let object = object(value), object["state"] as? String == "idle",
+              let action = object["action"] as? String, !action.isEmpty else { return nil }
+        return action
+    }
+
+    /// `{"v":1,"state":"start","from":"codex"}`: a Codex session began. Not
+    /// a ClaudeState: it only says an agent runs in the pane.
+    static func isStart(_ value: String) -> Bool {
+        object(value)?["state"] as? String == "start"
     }
 
     /// The conversation file an `idle` names (`"transcript":"…"`), for the
@@ -59,12 +74,13 @@ enum ClaudeMessage {
         return path
     }
 
-    /// Which agent sent this, when the message says: only Claude's hooks
-    /// send `tool`, `agents` and `resumed`, and an `idle` names its
-    /// transcript, which lives under the agent's own folder. Nil when it
-    /// can't tell (a `busy` comes from either).
+    /// Which agent sent this: the hook's `"from"`; for hooks from before
+    /// it, only Claude's send `tool`, `agents` and `resumed`, and an `idle`
+    /// names its transcript, which lives under the agent's own folder. Nil
+    /// when it can't tell (an old `busy` comes from either).
     static func agentKind(_ value: String) -> HookAgent? {
         guard let object = object(value), let state = object["state"] as? String else { return nil }
+        if let from = object["from"] as? String { return HookAgent(rawValue: from) }
         switch state {
         case "tool", "agents", "resumed":
             return .claude

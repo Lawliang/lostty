@@ -73,6 +73,11 @@ final class NewTerminalRequests {
         guard FileManager.default.fileExists(atPath: request.folder, isDirectory: &isFolder), isFolder.boolValue else {
             return .failed("That folder isn't on your Mac anymore.")
         }
+        // Orca: one level of agents opening agents; a prompt that's there.
+        if let refusal = SpawnCap.shared.refusal(from: request.from) { return .failed(refusal) }
+        if let file = request.promptFile, !FileManager.default.isReadableFile(atPath: file) {
+            return .failed("There's no prompt file at \(file).")
+        }
         var folder = request.folder
         if let branch = request.branch {
             let made = await Task.detached(priority: .userInitiated) {
@@ -86,7 +91,7 @@ final class NewTerminalRequests {
         guard let ghostty else { return .failed("Lostty on your Mac isn't ready yet.") }
         var config = Ghostty.SurfaceConfiguration()
         config.workingDirectory = folder
-        if let start = request.startCommand { config.initialInput = start + "\n" }
+        if let start = RepoSetup.firstLine(in: folder, command: request.startCommand) { config.initialInput = start + "\n" }
         let pane: UUID?
         if let canvas = CanvasController.shared, let asker = request.from.flatMap(UUID.init(uuidString:)),
            let card = canvas.cards.first(where: { $0.surfaceTree.contains { $0.id == asker } }) {
@@ -97,6 +102,7 @@ final class NewTerminalRequests {
         guard let pane else {
             return .failed("Couldn't open a window on your Mac.")
         }
+        SpawnCap.shared.record(child: pane, parent: request.from, open: Set(LastSessionStore.openPanes().map(\.uuidString)))
         let session = await Task.detached(priority: .userInitiated) { Self.session(showing: pane) }.value
         return session.map { .made(sessionID: $0) } ?? .failed("The new terminal didn't start on your Mac.")
     }

@@ -12,6 +12,13 @@ struct NotificationsInbox: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var ended: String?
+    /// Needs You or Done picked above the notes; nil shows them all.
+    @State private var attention: Attention?
+
+    private var notes: [LosttyNote] {
+        guard let attention else { return store.shownNotes }
+        return store.shownNotes.filter { $0.waitReason?.attention == attention }
+    }
 
     var body: some View {
         NavigationStack {
@@ -22,7 +29,16 @@ struct NotificationsInbox: View {
                         description: Text("Terminals waiting on you and new builds show up here."))
                 } else {
                     List {
-                        ForEach(store.shownNotes) { note in
+                        if store.shownNotes.contains(where: { $0.kind == .waiting }) {
+                            Picker("Show", selection: $attention) {
+                                Text("All").tag(Attention?.none)
+                                ForEach(Attention.allCases, id: \.self) { Text($0.title).tag(Attention?.some($0)) }
+                            }
+                            .pickerStyle(.segmented)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                        }
+                        ForEach(notes) { note in
                             Button { tap(note) } label: { NoteRow(note: note) }
                                 .buttonStyle(.plain)
                                 .listRowBackground(Color.clear)
@@ -31,7 +47,7 @@ struct NotificationsInbox: View {
                                     top: 5, leading: LosttyTheme.margin, bottom: 5, trailing: LosttyTheme.margin))
                         }
                         .onDelete { offsets in
-                            let shown = store.shownNotes
+                            let shown = notes
                             store.deleteNotes(offsets.map { shown[$0].id })
                         }
                     }
@@ -89,7 +105,7 @@ private struct NoteRow: View {
         let colors = RowColors(skin: skin)
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: note.kind == .waiting ? "hand.raised" : "arrow.down.app")
+            Image(systemName: symbol)
                 .font(.body.weight(.semibold))
                 .foregroundStyle(colors.prompt)
                 .frame(width: 22)
@@ -101,6 +117,11 @@ private struct NoteRow: View {
                         .foregroundStyle(colors.primary)
                         .lineLimit(1)
                     Spacer(minLength: 8)
+                    if let attention = note.waitReason?.attention {
+                        Text(attention.title)
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(colors.prompt)
+                    }
                     Text(note.updated, format: .relative(presentation: .numeric, unitsStyle: .abbreviated))
                         .font(LosttyFont.detail)
                         .foregroundStyle(colors.secondary)
@@ -133,6 +154,14 @@ private struct NoteRow: View {
         .contentShape(shape)
         .accessibilityElement(children: .combine)
         .accessibilityValue(note.read ? "" : "Unread")
+    }
+
+    private var symbol: String {
+        switch note.waitReason?.attention {
+        case .needsYou: "hand.raised"
+        case .done: "checkmark.circle"
+        case nil: "arrow.down.app"
+        }
     }
 }
 

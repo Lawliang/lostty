@@ -418,7 +418,9 @@ class AppDelegate: NSObject,
         // Restart to Update: put back what window restoration doesn't
         // (Claude's state, Stay Awake, the window setting, hooks). Before
         // Stay Awake's crash restore, the hooks check and the Claude sync.
-        LosttyRestart.resumeIfRestarted()
+        // Orca: after Quit and Keep Terminals, the same, without the time limit.
+        if !LosttyRestart.resumeIfRestarted() { KeepTerminalsQuit.resumeIfKept() }
+        KeepTerminalsQuit.installMenuItems()
         // After the Mac restarts (or a quit): "Continue your last session?";
         // then the session is kept up to date for next time.
         SessionRestore.offerAtLaunch(ghostty)
@@ -458,6 +460,8 @@ class AppDelegate: NSObject,
             ClaudeTmuxSync.shared.start()
             // Ends the trace of a Claude interrupted with Esc or Ctrl+C.
             ClaudeWorkingLineWatch.shared.start()
+            // Orca edition: hooks heard while Lostty was down, quiet lights.
+            OrcaAgentState.start()
             // Lostty Mobile: each pane's skin, for the phone's rows.
             SkinTmuxSync.shared.start()
             // Lostty Mobile: session labels as tab titles; a phone attaching
@@ -466,6 +470,7 @@ class AppDelegate: NSObject,
             // Lostty Mobile: terminals the phone asks for, opened here.
             NewTerminalRequests.shared.start(ghostty)
             // Lostty Mobile: the phone's notifications (🔔).
+            NotesKeeper.shared.onSave = { OrcaPushKeeper.shared.notesChanged($0, phones: $1) }
             NotesKeeper.shared.start()
         }
 
@@ -551,6 +556,8 @@ class AppDelegate: NSObject,
         }
         if LosttyRestart.isRestarting { return .terminateNow }
         quitIsDeliberate = !Self.systemIsEnding()
+        // Orca: Quit and Keep Terminals (or ⌘Q with its setting on) asks nothing.
+        if KeepTerminalsQuit.begin(deliberate: quitIsDeliberate) { return .terminateNow }
 
         // Lostty Mobile: quitting ends Stay Awake for Phone and this Mac's
         // sessions; one confirmation covers both. Never on shutdown.
@@ -650,7 +657,10 @@ class AppDelegate: NSObject,
         WorktreeCleanup.paused = true
 
         // Lostty: the session as it is, for "Continue your last session?".
-        LastSessionStore.shared.saveForQuit(deliberate: quitIsDeliberate && !LosttyRestart.isRestarting)
+        LastSessionStore.shared.saveForQuit(
+            deliberate: quitIsDeliberate && !LosttyRestart.isRestarting && !KeepTerminalsQuit.isKeeping)
+        // Orca edition: hooks from here on are news for the next launch.
+        OrcaHookSeed.shared.stop()
 
         // We have no notifications we want to persist after death,
         // so remove them all now. In the future we may want to be
@@ -664,6 +674,7 @@ class AppDelegate: NSObject,
         // Lostty Mobile: let the Mac sleep again as it did before.
         StayAwakeStore.shared.quit()
         Hotswitch.shared.quit()
+        guard !KeepTerminalsQuit.isKeeping else { return }
 
         // Lostty Mobile: quitting ends this Lostty's tmux sessions, as
         // quitting a plain terminal ends its shells. Sessions made on the
