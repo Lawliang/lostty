@@ -17,12 +17,6 @@ extension CanvasController {
                 orcaClearSilentStops(tickets, working: { !(phases[$0] ?? .off).isOff })
             }
             .store(in: &runtime.cancellables)
-        OrcaSilentStops.shared.$byPane
-            .removeDuplicates()
-            .sink { [weak self] _ in
-                DispatchQueue.main.async { self?.relistTickets() }
-            }
-            .store(in: &runtime.cancellables)
         runtime.timer = Timer.scheduledTimer(withTimeInterval: OrcaScheduleClock.tick, repeats: true) { _ in
             MainActor.assumeIsolated { CanvasController.shared?.orcaScheduleTick() }
         }
