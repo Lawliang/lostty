@@ -22,10 +22,13 @@ public struct LosttyNote: Codable, Equatable, Sendable, Identifiable {
     /// That terminal's `@lostty_skin`, so the note wears its colors.
     public var skin: String?
     public var build: NoteBuild?
+    /// Why its terminal waits (`waitReason` reads it), for a waiting note
+    /// from a Mac that says.
+    public var wait: WaitReason?
 
     public init(
         id: UUID, kind: Kind, created: Date, updated: Date, read: Bool = false, title: String, body: String,
-        sessionID: String? = nil, skin: String? = nil, build: NoteBuild? = nil
+        sessionID: String? = nil, skin: String? = nil, build: NoteBuild? = nil, wait: WaitReason? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -37,6 +40,7 @@ public struct LosttyNote: Codable, Equatable, Sendable, Identifiable {
         self.sessionID = sessionID
         self.skin = skin
         self.build = build
+        self.wait = wait
     }
 }
 
@@ -104,14 +108,20 @@ public struct NoteLog: Codable, Equatable, Sendable {
             let title = row.title
             // The row's line ("Allow? Run the tests"), when Claude says what it asks.
             let question = session.action?.isEmpty == false ? row.action : nil
-            let body = question ?? Self.waitingBody
+            let reason = session.waitReason
+            let said = reason == .question || reason == .failed ? reason?.title : nil
+            let body = question ?? said ?? Self.waitingBody
             let started = !waiting.contains(session.id)
             if let i = notes.firstIndex(where: { $0.kind == .waiting && $0.sessionID == session.id }) {
                 notes[i].title = title
                 notes[i].skin = session.skin?.encoded
-                // Mid-episode, only a new question counts: the Mac clears the
-                // question and the waiting state apart, so one can go first.
-                if started || (question != nil && notes[i].body != body) {
+                let wasReason = notes[i].wait
+                notes[i].wait = session.wait
+                // Mid-episode, only a new question or reason counts: the Mac
+                // clears the question and the waiting state apart, so one can
+                // go first.
+                let newReason = wasReason != nil && session.wait != nil && wasReason != session.wait
+                if started || newReason || (question != nil && notes[i].body != body) {
                     notes[i].body = body
                     notes[i].updated = now
                     notes[i].read = false
@@ -120,7 +130,7 @@ public struct NoteLog: Codable, Equatable, Sendable {
                 // Deleted while still waiting: back only with the next episode.
                 notes.append(LosttyNote(
                     id: newID(), kind: .waiting, created: now, updated: now, title: title, body: body,
-                    sessionID: session.id, skin: session.skin?.encoded))
+                    sessionID: session.id, skin: session.skin?.encoded, wait: session.wait))
             }
         }
         let ids = Set(waitingNow.map(\.id))

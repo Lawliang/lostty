@@ -40,6 +40,8 @@ public struct SessionRow: Equatable, Sendable {
     public var action: String?
     /// Claude's working line, while working and the pane showed one.
     public var spinner: ClaudeSpinner?
+    /// Why it waits, while it does.
+    public var waitReason: WaitReason?
 
     /// "lostty/skins", or "lostty" without a branch.
     public var detail: String {
@@ -67,6 +69,9 @@ public struct SessionGroups: Equatable, Sendable {
 /// Turns tmux's view of a session into what a person reads. One
 /// implementation for the phone's list and the Mac's menu bar.
 public enum SessionLabel {
+    /// Leads a waiting row's action when Claude asks permission for it.
+    public static let permissionPrefix = "Allow? "
+
     /// Not typed into (or opened) for this long: idle, not ready. tmux's
     /// session_activity moves on input, not on output, so a log scrolling
     /// or Claude writing doesn't keep a terminal ready.
@@ -90,9 +95,7 @@ public enum SessionLabel {
             status = .lastUsed(used)
         } else if let claude = session.claude {
             status = claude == .waiting ? .waiting : .working
-            // The Mac keeps an action through a wait only when Claude asks
-            // permission for it.
-            action = session.action.map { claude == .waiting ? "Allow? \($0)" : $0 }
+            action = session.action.map { session.waitReason == .permission ? permissionPrefix + $0 : $0 }
             spinner = claude.isWorking ? session.spinner : nil
         } else if let activity = session.activity, now.timeIntervalSince(activity) < idleAfter {
             status = .ready
@@ -102,7 +105,7 @@ public enum SessionLabel {
         return SessionRow(
             id: session.id, title: title, project: project, branch: session.branch, kind: claude ? .claude : .shell,
             openOnMac: openOnMac, status: status, skin: session.skin, action: action,
-            spinner: spinner)
+            spinner: spinner, waitReason: session.waitReason)
     }
 
     /// What closing `session` from the phone does, said before it happens:
@@ -119,10 +122,11 @@ public enum SessionLabel {
     /// Waiting first, then most recently used; sessions no Mac window shows
     /// in their own group (never waiting: nothing keeps their Claude state).
     public static func ordered(_ sessions: [RemoteSession]) -> SessionGroups {
-        func waiting(_ s: RemoteSession) -> Bool { s.owner != nil && s.claude == .waiting }
+        // Needs you, then done, then the rest.
+        func waiting(_ s: RemoteSession) -> Int { s.waitReason.map { $0.attention == .needsYou ? 2 : 1 } ?? 0 }
         func number(_ s: RemoteSession) -> Int { Int(s.id.dropFirst()) ?? 0 }
         let sorted = sessions.sorted { a, b in
-            if waiting(a) != waiting(b) { return waiting(a) }
+            if waiting(a) != waiting(b) { return waiting(a) > waiting(b) }
             let ta = a.activity ?? .distantPast
             let tb = b.activity ?? .distantPast
             if ta != tb { return ta > tb }
