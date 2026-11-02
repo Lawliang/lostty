@@ -15,7 +15,7 @@ extension CanvasController {
     /// typing doesn't start a turn goes back to the front of its queue.
     func orcaStartTicket(_ ticket: CanvasTicket, feature: String, into view: Ghostty.SurfaceView) -> Bool {
         guard let key = ticket.key,
-              let typing = OrcaTypist.shared.start(OrcaHarness.prompt(for: ticket, feature: feature), into: pane(view))
+              let typing = OrcaTypist.shared.start(OrcaHarness.prompt(for: ticket, feature: feature), into: orcaPane(view))
         else { return false }
         let pane = view.id
         Task { @MainActor [weak self] in
@@ -36,7 +36,7 @@ extension CanvasController {
         let views = cards.flatMap { Array($0.surfaceTree) }
         for (id, lines) in news.lines {
             guard let view = views.first(where: { $0.id == id }),
-                  let typing = OrcaTypist.shared.start(lines.joined(separator: "\n"), into: pane(view)) else { continue }
+                  let typing = OrcaTypist.shared.start(lines.joined(separator: "\n"), into: orcaPane(view)) else { continue }
             Task { @MainActor [weak self] in
                 if await typing.value == .sent { news.delivered(lines, to: id) }
                 self?.deliverSoon()
@@ -90,7 +90,7 @@ extension CanvasController {
         OrcaTicketFiles.shared.write(files)
     }
 
-    private func pane(_ view: Ghostty.SurfaceView) -> OrcaSurfacePane {
+    func orcaPane(_ view: Ghostty.SurfaceView) -> OrcaSurfacePane {
         let pid = ProcessInfo.processInfo.processIdentifier
         return OrcaSurfacePane(view, session: TmuxOwnership.showing(view.id, ownedBy: pid, in: tmuxSessions).first?.id)
     }

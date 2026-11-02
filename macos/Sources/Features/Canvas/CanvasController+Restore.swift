@@ -40,6 +40,7 @@ extension CanvasController {
             canvas.addCard(tree: card.tree, frame: card.frame, focused: focused)
         }
         canvas.restoreTickets(state.saved)
+        canvas.orcaRestoreItems()
         if !otherLosttyRunning {
             let live = Set(canvas.cards.flatMap { $0.surfaceTree.map(\.id) })
             canvas.zoneStore.sweep(keeping: live)

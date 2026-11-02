@@ -95,6 +95,7 @@ final class CardHeaderView: NSView {
         menu.addItem(withTitle: "Move to Window", action: #selector(moveToWindow), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Close Card", action: #selector(closeCard), keyEquivalent: "").target = self
+        canvas?.orcaAddReviewItems(to: menu, card: card)
         return menu
     }
 
