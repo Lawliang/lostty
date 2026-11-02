@@ -90,7 +90,8 @@ public enum QuickReply {
         let wanted = TmuxRemote.shellQuote(name)
         // The same reading of the terminal as `RemoteSession.waitReason`:
         // without the Mac's reason, an action kept through a wait is a
-        // permission prompt.
+        // permission prompt. The text goes in on stdin: as an argument,
+        // tmux would take a trailing ";" for a command separator.
         return """
             t=$(printf '\\t')
             check() {
@@ -106,7 +107,7 @@ public enum QuickReply {
             esac
             }
             check \(Exit.asksPermission.rawValue)
-            \(tmux) set-buffer -b lostty-reply -- \(TmuxRemote.shellQuote(text)) || exit 1
+            printf '%s' \(TmuxRemote.shellQuote(text)) | \(tmux) load-buffer -b lostty-reply - || exit 1
             \(tmux) paste-buffer -p -d -b lostty-reply -t \(target) || exit 1
             sleep \(settle)
             check \(Exit.pastedNotSent.rawValue)

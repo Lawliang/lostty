@@ -19,7 +19,7 @@ struct QuickReplyTests {
             display-message)
               n=$(cat "$d/count" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "$d/count"
               if [ -f "$d/state$n" ]; then cat "$d/state$n"; else cat "$d/state1"; fi;;
-            set-buffer) printf '%s' "$5" > "$d/buffer";;
+            load-buffer) cat > "$d/buffer";;
             paste-buffer) printf 'paste %s|' "$(cat "$d/buffer")" >> "$d/log";;
             send-keys) printf 'keys %s|' "$4" >> "$d/log";;
             capture-pane) cat "$d/pane";;
@@ -63,9 +63,9 @@ struct QuickReplyTests {
 
     @Test func aTextWithQuotesAndNewlinesArrivesWhole() throws {
         try state("lostty\twaiting\t\t")
-        let result = try reply("it's \"fine\"\nsecond line; $HOME")
+        let result = try reply("it's \"fine\"\nsecond line; $HOME;")
         #expect(result.status == 0)
-        #expect(result.log == "paste it's \"fine\"\nsecond line; $HOME|keys Enter|")
+        #expect(result.log == "paste it's \"fine\"\nsecond line; $HOME;|keys Enter|")
     }
 
     @Test func aPermissionPromptIsRefusedAndNothingIsTyped() throws {
