@@ -55,17 +55,18 @@ enum ClaudeHooksUI {
     }
 
     static func showManager() {
+        let skills = OrcaSkills.note(OrcaSkills.refresh()).map { "\n\n" + $0 } ?? ""
         let status = ClaudeHooksCLI().status()
         let alert = NSAlert()
         alert.messageText = "Claude Integration"
         switch status {
         case .installed?:
-            alert.informativeText = "Lostty's Claude hooks are installed. The trace shows while Claude works."
+            alert.informativeText = "Lostty's Claude hooks are installed. The trace shows while Claude works." + skills
             alert.addButton(withTitle: "Remove")
             alert.addButton(withTitle: "Close")
             if alert.runModal() == .alertFirstButtonReturn { run("remove") }
         case .partial?:
-            alert.informativeText = "Lostty's Claude hooks are out of date or incomplete."
+            alert.informativeText = "Lostty's Claude hooks are out of date or incomplete." + skills
             alert.addButton(withTitle: "Update")
             alert.addButton(withTitle: "Remove")
             alert.addButton(withTitle: "Close")
