@@ -37,7 +37,7 @@ extension CanvasController {
     }
 
     /// Applied when the pane's role may make it (`TicketQueue.applying`);
-    /// else dropped without a word, since the CLI can't hear back. A
+    /// else the pane is told why with news, since the CLI can't hear back. A
     /// pane in a zone that says what it works on adds that to its claims,
     /// and its card's title shows it.
     func ticketReported(_ report: TicketReport, from pane: UUID) {
@@ -46,9 +46,12 @@ extension CanvasController {
             setClaims(CanvasModel.claimed(featureClaims[pane] ?? [], adding: feature), of: pane)
             return
         }
-        guard let actor = model.ticketRole(of: pane, panes: membership.panes),
-              let reported = TicketQueue.applying(
-                report, from: actor, to: tickets, in: model, newKey: { nextTicketKey(in: $0, take: true) }) else { return }
+        let actor = model.ticketRole(of: pane, panes: membership.panes)
+        guard let actor, let reported = TicketQueue.applying(
+            report, from: actor, to: tickets, in: model, newKey: { nextTicketKey(in: $0, take: true) }) else {
+            orcaReportRefused(report, actor: actor, from: pane)
+            return
+        }
         setTickets(reported)
     }
 
@@ -123,7 +126,7 @@ extension CanvasController {
                         of: pane, session: TmuxOwnership.showing(pane.id, ownedBy: pid, in: tmuxSessions).first?.id)) == .empty
             }
             guard let agent, let delivered = TicketQueue.delivering(key, into: agent.id, in: next),
-                  TicketDelivery.type(TicketDelivery.prompt(for: ticket, feature: domain.name), into: agent) else {
+                  orcaStartTicket(ticket, feature: domain.name, into: agent) else {
                 waiting = true
                 continue
             }
@@ -131,6 +134,7 @@ extension CanvasController {
             startedByHand.remove(key)
         }
         setTickets(next)
+        if deliverNews() { waiting = true }
         if waiting, deliveryWork == nil { deliverSoon(after: Self.deliveryRetry) }
     }
 }

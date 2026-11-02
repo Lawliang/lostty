@@ -671,7 +671,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         zonesDidChange()
         if let picked = model.zone(id)?.manager, picked != manager,
            let brief = model.managerBrief(id, panes: membership.panes, sessions: paneSessions()) {
-            zoneStore.appendSay(picked, brief)
+            zoneStore.appendSay(picked, OrcaHarness.managerBrief(brief))
         }
     }
 
@@ -801,7 +801,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         let sessions = paneSessions()
         for (pane, zone) in panes.zones {
             guard let file = model.zoneFile(
-                zone, pane: pane, panes: panes, sessions: sessions, claims: featureClaims, tickets: tickets),
+                zone, pane: pane, panes: panes, sessions: sessions, claims: featureClaims, tickets: tickets).map({ model.orcaZoneFile($0, pane: pane, zone: zone) }),
                   zoneFiles[pane] != file else { continue }
             zoneStore.writeZone(pane, file)
             if let old = zoneFiles[pane], old.features != file.features {
@@ -809,6 +809,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             }
             zoneFiles[pane] = file
         }
+        writeOrcaTicketFiles()
     }
 
     private func updateZoneCaptions() {
@@ -980,9 +981,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     func setTickets(_ new: [CanvasTicket]) {
         guard new != tickets else { return }
         relistTickets()
-        for note in model.blockedNotes(from: tickets, to: new, panes: membership.panes) {
-            zoneStore.appendSay(note.manager, note.text)
-        }
+        orcaTellManagers(from: tickets, to: new)
         tickets = new
         saveSoon()
         writeZoneFiles()
