@@ -3,7 +3,7 @@ const Allocator = std.mem.Allocator;
 const Action = @import("ghostty.zig").Action;
 const hooks = @import("claude/hooks.zig");
 const guard_config = @import("guard/config.zig");
-const skills = @import("claude/skills.zig");
+const skills = @import("editions/orca/skills.zig");
 const global_state = &@import("../global.zig").state;
 
 pub const Options = struct {
@@ -18,7 +18,7 @@ pub const Options = struct {
     }
 };
 
-pub const Op = enum { install, remove, status, preview };
+pub const Op = enum { install, remove, status, preview, skills };
 
 pub const Outcome = union(enum) {
     status: hooks.Status,
@@ -34,6 +34,8 @@ const usage =
     \\       +claude-hooks remove    take them out again
     \\       +claude-hooks status    installed | partial | not-installed | unreadable
     \\       +claude-hooks preview   print the JSON that install adds
+    \\       +claude-hooks skills    update the lostty-* skills you haven't changed, where
+    \\                               they're installed, and print each one's state
     \\
     \\Add --agent=claude or --agent=codex to act on just one of them.
     \\
@@ -118,6 +120,27 @@ pub fn run(gpa: Allocator) !u8 {
         try stdout.print("{s}\n", .{combined.?.label()});
         return 0;
     }
+    if (chosen == .skills) {
+        const src = source orelse return 0;
+        for (targets.items) |t| {
+            const backups = try skillBackups(alloc, home, t.agent);
+            var dest = std.fs.openDirAbsolute(t.skills, .{ .iterate = true }) catch |err| switch (err) {
+                error.FileNotFound => null,
+                else => return err,
+            };
+            defer if (dest) |*d| d.close();
+            if (dest) |d| if (try skills.status(alloc, src, d) != .not_installed) {
+                _ = skills.install(alloc, src, d, backups) catch |err| {
+                    try stderr.print("claude-hooks: {s} skills: cannot write {s} ({s})\n", .{ @tagName(t.agent), t.skills, @errorName(err) });
+                    return 1;
+                };
+            };
+            if (dest) |d| for (try skills.states(alloc, src, d)) |skill| {
+                try stdout.print("{s}\t{s}\t{s}\n", .{ @tagName(t.agent), skill.name, skill.state.label() });
+            };
+        }
+        return 0;
+    }
     if (chosen == .preview) {
         try stdout.writeAll((try applyAt(alloc, targets.items[0].path, .preview, targets.items[0].agent, coordination)).preview);
         return 0;
@@ -137,7 +160,7 @@ pub fn run(gpa: Allocator) !u8 {
             .status, .preview => unreachable,
         }
         if (source) |src| {
-            const changed = applySkills(alloc, src, t.skills, chosen) catch |err| {
+            const changed = applySkills(alloc, src, t.skills, chosen, try skillBackups(alloc, home, t.agent)) catch |err| {
                 try stderr.print("claude-hooks: {s} skills: cannot write {s} ({s})\n", .{ name, t.skills, @errorName(err) });
                 return 1;
             };
@@ -158,18 +181,23 @@ fn skillsStatus(alloc: Allocator, src: std.fs.Dir, path: []const u8) hooks.Statu
     return skills.status(alloc, src, dest) catch .unreadable;
 }
 
-fn applySkills(alloc: Allocator, src: std.fs.Dir, path: []const u8, op: Op) !bool {
+fn applySkills(alloc: Allocator, src: std.fs.Dir, path: []const u8, op: Op, backups: []const u8) !bool {
     if (op == .remove) {
         var dest = std.fs.openDirAbsolute(path, .{ .iterate = true }) catch |err| switch (err) {
             error.FileNotFound => return false,
             else => return err,
         };
         defer dest.close();
-        return skills.remove(dest);
+        return skills.remove(alloc, dest, backups);
     }
     var dest = try std.fs.cwd().makeOpenPath(path, .{ .iterate = true });
     defer dest.close();
-    return skills.install(alloc, src, dest);
+    return skills.install(alloc, src, dest, backups);
+}
+
+/// Where the Orca edition keeps skill folders it had to move aside.
+fn skillBackups(alloc: Allocator, home: []const u8, agent: hooks.Agent) ![]const u8 {
+    return std.fs.path.join(alloc, &.{ home, "Library", "Application Support", "Lostty", "editions", "orca", "skill-backups", @tagName(agent) });
 }
 
 pub const Args = struct { op: Op, agent: ?hooks.Agent };
@@ -239,7 +267,7 @@ pub fn applyAt(alloc: Allocator, path: []const u8, op: Op, agent: hooks.Agent, c
     const changed = (switch (op) {
         .install => hooks.install(alloc, agent, c, &root),
         .remove => hooks.remove(&root),
-        .status, .preview => unreachable,
+        .status, .preview, .skills => unreachable,
     }) catch |err| switch (err) {
         error.Malformed => return .{ .failed = "settings file has an unexpected hooks layout; left untouched" },
         error.OutOfMemory => return error.OutOfMemory,
