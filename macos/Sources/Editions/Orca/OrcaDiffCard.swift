@@ -225,12 +225,13 @@ private struct OrcaDiffLineRow: View {
                 .lineLimit(1...6)
                 .focused($fieldFocused)
                 .onSubmit { review.saveDraft() }
+                .onExitCommand { review.writing = nil }
                 .onAppear { fieldFocused = true }
+            // No default or cancel button: those take Return and Escape
+            // from every pane on the canvas.
             Button("Add") { review.saveDraft() }
-                .keyboardShortcut(.defaultAction)
                 .disabled(review.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Cancel") { review.writing = nil }
-                .keyboardShortcut(.cancelAction)
         }
         .controlSize(.small)
         .padding(8)

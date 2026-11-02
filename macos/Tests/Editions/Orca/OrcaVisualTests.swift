@@ -149,6 +149,12 @@ struct OrcaLaunchTests {
     }
 
     @MainActor
+    @Test func aNewCardGoesToItsFolderWhicheverZoneItStartsIn() {
+        #expect(OrcaLaunch.startLine("claude --resume abc", in: "/Users/me/my repo")
+            == "cd '/Users/me/my repo' && claude --resume abc")
+    }
+
+    @MainActor
     @Test func theOwnerHearsHowASendWent() {
         #expect(OrcaDiffReview.status(.sent, to: "Ada") == "Sent to Ada.")
         #expect(OrcaDiffReview.status(.refused, to: "Ada").hasSuffix("Your notes are kept."))

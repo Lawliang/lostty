@@ -173,8 +173,8 @@ extension CanvasController {
     }
 }
 
-/// How the edition starts a new Claude with a first message: a card whose
-/// shell runs `claude "<message>"`, as lostty-open-terminal does. The one
+/// How the edition opens an agent: a card whose shell goes to the folder
+/// and types the agent's command, as lostty-open-terminal does. The one
 /// place to swap for `+open-terminal` once it lands.
 @MainActor
 enum OrcaLaunch {
@@ -182,8 +182,7 @@ enum OrcaLaunch {
     static let startWait: TimeInterval = 90
     static let prompts = OrcaHarness.dataFolder.appendingPathComponent("prompts")
 
-    /// The new card's pane: beside `card` (else in view), then moved to be
-    /// centered on `point`, starting Claude in `folder` on `message`.
+    /// A new Claude in `folder` whose first message is `message`; its pane.
     static func claude(
         _ message: String, in folder: String, beside card: CardController?, at point: CGPoint?, canvas: CanvasController
     ) -> UUID? {
@@ -194,9 +193,18 @@ enum OrcaLaunch {
         } catch {
             return nil
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + startWait) { try? FileManager.default.removeItem(at: file) }
+        return open(command(prompt: file.path), in: folder, beside: card, at: point, canvas: canvas)
+    }
+
+    /// A card running `command` in `folder`: beside `card` (else in view),
+    /// then centered on `point` when given. Its pane.
+    static func open(
+        _ command: String, in folder: String, beside card: CardController?, at point: CGPoint?, canvas: CanvasController
+    ) -> UUID? {
         var config = Ghostty.SurfaceConfiguration()
         config.workingDirectory = folder
-        config.initialInput = command(prompt: file.path) + "\n"
+        config.initialInput = startLine(command, in: folder) + "\n"
         let made = card.map { canvas.newCard(beside: $0, baseConfig: config, folder: folder) }
             ?? canvas.newCard(baseConfig: config)
         if let point, let frame = canvas.model.card(made.card.id)?.frame {
@@ -205,8 +213,13 @@ enum OrcaLaunch {
                 of: made.card.id)
             canvas.cardFrameDidSettle()
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + startWait) { try? FileManager.default.removeItem(at: file) }
         return made.card.surfaceTree.first { _ in true }?.id
+    }
+
+    /// The card's first line: to the folder, whatever zone it starts in,
+    /// then the command.
+    static func startLine(_ command: String, in folder: String) -> String {
+        "cd \(Ghostty.Shell.quote(folder)) && \(command)"
     }
 
     /// `claude "$(cat '<prompt>')"`: the message whole, whatever it holds.
