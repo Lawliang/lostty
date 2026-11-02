@@ -106,6 +106,7 @@ Round 3: integrate, full suites, ReleaseLocal build, README, reply.
 | suites | Mac: only `formatsResets` (known); BranchSummarizer and GuardServer failed under load and passed on rerun. Phone: 329 pass. Zig: 2865/2872 pass, 7 skipped; only the xcodebuild step fails (same known test) | predicates 2–3 |
 | release | ReleaseLocal beta build with `LOSTTY_EDITION=orca`, as install.sh builds it: BUILD SUCCEEDED, Info.plist says orca. Not installed | predicate 4 |
 | done | all five exit predicates hold | done |
+| install | owner said install; +peers: 4 of 5 conflict peers said go, worktree-2 idle without reply (clean, its 1 extra commit was never in the installed build). Installed Orca as Lostty Beta; previous build saved as core.app in the Edition library. Overview and caveman artifacts published | after |
 | round 2 | race agent launched after launch merged; `OrcaSilentStops` shared model added so board (writer) and attention (reader) can run side by side; board + attention launched | running |
 
 Resume note: run complete. To try it: `macos/install.sh --edition orca` from this worktree (ask-first, after `+peers`), then menu bar → Edition → Orca.
