@@ -43,6 +43,9 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     /// The open tickets panels' cards. They share `model` with the terminal
     /// cards, so they stack, block clicks and fit to view alike.
     private(set) var ticketPanels: [UUID: TicketBoardView] = [:]
+    /// An edition's own cards (macos/Sources/Editions): moved, stacked and
+    /// zoned like any card, never saved with the canvas.
+    private(set) var editionItems: [UUID: NSView & CanvasStacked] = [:]
     /// Queued tickets the owner pressed Start on, or sent back: they go in
     /// when their agent is free, auto-start or not. Not saved. Written by
     /// CanvasController+Board alone.
@@ -490,7 +493,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     /// The view of card `id`, of either kind.
     func view(_ id: UUID) -> (NSView & CanvasStacked)? {
         if let card = views[id] { return card }
-        return ticketPanels[id]
+        return ticketPanels[id] ?? editionItems[id]
     }
 
     /// The front-most terminal card.
@@ -980,6 +983,25 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         view.removeFromSuperview()
         saveSoon()
         updateZoneCaptions()
+    }
+
+    /// An edition's card `view` at `frame`, in front.
+    func addEditionItem(_ view: NSView & CanvasStacked, id: UUID, frame: CGRect) {
+        editionItems[id] = view
+        model.add(id, frame: frame)
+        scrollView.document.addSubview(view)
+        if let placed = model.card(id)?.frame { view.frame = placed }
+        restack()
+    }
+
+    func removeEditionItem(_ id: UUID) {
+        guard let view = editionItems.removeValue(forKey: id) else { return }
+        if (window?.firstResponder as? NSView)?.isDescendant(of: view) ?? false {
+            window?.makeFirstResponder(scrollView.document)
+        }
+        model.remove(id)
+        selection.remove(id)
+        view.removeFromSuperview()
     }
 
     func setTickets(_ new: [CanvasTicket]) {

@@ -278,6 +278,7 @@ final class CanvasZoneLabel: NSView {
         ] {
             menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
         }
+        canvas?.orcaAddPastSessions(to: menu, zone: id)
         return menu
     }
 

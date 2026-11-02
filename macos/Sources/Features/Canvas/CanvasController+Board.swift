@@ -32,6 +32,7 @@ extension CanvasController {
     /// at the boundary. Anything else, or a report that doesn't parse, is
     /// ignored.
     static func userVarChanged(_ pane: UUID, name: String, value: String) {
+        if name == OrcaVisual.userVar { shared?.orcaOpenVisual(value, from: pane) }
         guard name == TicketReport.userVar else { return }
         shared?.orcaReported(json: value, from: pane)
     }

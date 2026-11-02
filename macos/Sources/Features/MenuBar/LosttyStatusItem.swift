@@ -218,6 +218,7 @@ final class LosttyStatusItem: NSObject, NSMenuDelegate {
             item.state = entry.edition == .current ? .on : .off
             editions.addItem(item)
         }
+        OrcaGuide.addItem(to: editions)
         let item = NSMenuItem(title: "Edition", action: nil, keyEquivalent: "")
         item.submenu = editions
         return item
