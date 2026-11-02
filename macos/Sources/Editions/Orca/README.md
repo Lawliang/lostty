@@ -34,3 +34,26 @@ carefully, never throwing work away.
 
 **Stay awake while agents work.** One menu item keeps the Mac from sleeping
 only while an agent is busy.
+
+**New worktrees are ready at once.** A new worktree gets the build files it
+needs right away and starts from the latest main. A repo can add a
+`.lostty/setup` script; each new card runs it before the agent starts, where
+you can see it.
+
+**Agents can open agents.** An agent can open another agent's card beside its
+own, with a first message. Cards opened that way can't open more, so it never
+snowballs.
+
+**Continue keeps settings.** Continue brings agents back with the same model
+and permissions they started with. Codex started by Lostty doesn't stall on
+update or paste prompts.
+
+**Choose how freely an agent acts (phone).** When you start a terminal from
+the phone, you pick how much the new agent may do on its own, or leave your
+usual settings.
+
+**Quit and Keep Terminals.** Quits Lostty but leaves your agents running; the
+next launch puts every card back. A menu setting makes ⌘Q do this too.
+
+**Discard.** Deletes a worktree you don't want, after asking first.
+
