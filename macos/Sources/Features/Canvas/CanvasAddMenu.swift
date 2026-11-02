@@ -9,13 +9,14 @@ import SwiftUI
 /// one, clicking anywhere else or Escape closes it.
 final class CanvasAddMenuView: NSView {
     enum Item: CaseIterable {
-        case terminal, ticket, zone
+        case terminal, ticket, zone, race
 
         var title: String {
             switch self {
             case .terminal: "New Terminal"
             case .ticket: "Tickets"
             case .zone: "New Zone"
+            case .race: "Race…"
             }
         }
 
@@ -24,6 +25,7 @@ final class CanvasAddMenuView: NSView {
             case .terminal: "terminal"
             case .ticket: "ticket"
             case .zone: "square.dashed"
+            case .race: "flag.checkered"
             }
         }
 
@@ -33,6 +35,7 @@ final class CanvasAddMenuView: NSView {
             case .terminal: "t"
             case .ticket: "m"
             case .zone: "z"
+            case .race: "r"
             }
         }
     }

@@ -306,7 +306,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         return newCard(at: frame, zone: model.startZone(beside: other.id, at: frame), baseConfig: baseConfig, folder: folder)
     }
 
-    private func newCard(
+    func newCard(
         at frame: CGRect, zone: UUID?, baseConfig: Ghostty.SurfaceConfiguration?, folder: String? = nil
     ) -> (card: CardController, config: Ghostty.SurfaceConfiguration?) {
         var config = baseConfig
@@ -380,11 +380,12 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         case .terminal: newCard()
         case .ticket: showTickets()
         case .zone: startDrawingZone()
+        case .race: showRaceSheet()
         }
     }
 
     /// The canvas's one-letter keys, while nothing has the keyboard: the
-    /// + menu's items' (T, M, Z), and D, which brings the dock out or puts
+    /// + menu's items' (T, M, Z, R), and D, which brings the dock out or puts
     /// it away. True when `key` was one.
     private func shortcut(_ key: String) -> Bool {
         if key == "d" {

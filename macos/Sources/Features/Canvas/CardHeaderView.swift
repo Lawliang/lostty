@@ -99,7 +99,8 @@ final class CardHeaderView: NSView {
         let menu = NSMenu()
         menu.addItem(withTitle: "Move to Window", action: #selector(moveToWindow), keyEquivalent: "").target = self
         menu.addItem(.separator())
-        // Orca: a worktree Lostty made, thrown away.
+        // Orca: a race entry kept, or a worktree Lostty made thrown away.
+        if let keep = RaceKeep.menuItem(for: card) { menu.addItem(keep) }
         if let discard = WorktreeDiscard.menuItem(for: card) { menu.addItem(discard) }
         menu.addItem(withTitle: "Close Card", action: #selector(closeCard), keyEquivalent: "").target = self
         canvas?.orcaAddReviewItems(to: menu, card: card)
@@ -292,6 +293,7 @@ struct CardHeaderContent: View {
                 title(size: 13, color: .primary.opacity(0.8))
             }
             Spacer(minLength: 8)
+            RaceDiffChip(card: card)
             if card.checkingClose {
                 Text("Checking…")
                     .font(.system(size: 11, weight: .medium))
