@@ -79,7 +79,8 @@ struct NewTerminalSheet: View {
                     guard let folder else { return }
                     create(NewTerminalRequest(
                         folder: folder, agent: agent, agentOptions: agent.map(AgentChoice.options(for:)),
-                        model: agent.flatMap(AgentChoice.model(for:))?.id))
+                        model: agent.flatMap(AgentChoice.model(for:))?.id,
+                        permission: agent.flatMap(AgentChoice.permission(for:))))
                     dismiss()
                 }
                 .tint(.white)
@@ -157,6 +158,14 @@ enum AgentChoice {
         decodeModel(UserDefaults.standard.string(forKey: modelKey(agent)) ?? "")
     }
 
+    /// Orca: how freely the agent acts (`AgentPermission`); none: the
+    /// owner's own settings on the Mac.
+    static func permissionKey(_ agent: TerminalAgent) -> String { "LosttyNewTerminalAgentPermission.\(agent.rawValue)" }
+
+    static func permission(for agent: TerminalAgent) -> AgentPermission? {
+        UserDefaults.standard.string(forKey: permissionKey(agent)).flatMap(AgentPermission.init(rawValue:))
+    }
+
     static func encode(_ model: AgentModel?) -> String { model.map { "\($0.id)\t\($0.name)" } ?? "" }
 
     static func decodeModel(_ stored: String) -> AgentModel? {
@@ -208,6 +217,7 @@ private struct AgentScreen: View {
             .listRowBackground(LosttyTheme.surface)
             if let chosen {
                 AgentModels(agent: chosen).id(chosen)
+                AgentPermissions(agent: chosen).id(chosen)
                 if !chosen.options.isEmpty { AgentOptions(agent: chosen).id(chosen) }
             }
         }
@@ -289,6 +299,43 @@ private struct AgentModels: View {
         failed = false
         models = await store.agentModels(agent)
         failed = models == nil
+    }
+}
+
+/// Orca: how freely one agent acts, or the Mac's own settings for it.
+private struct AgentPermissions: View {
+    let agent: TerminalAgent
+    @AppStorage private var stored: String
+
+    init(agent: TerminalAgent) {
+        self.agent = agent
+        _stored = AppStorage(wrappedValue: "", AgentChoice.permissionKey(agent))
+    }
+
+    var body: some View {
+        Section("Permissions") {
+            row(nil)
+            ForEach(AgentPermission.allCases, id: \.self) { row($0) }
+        }
+        .listRowBackground(LosttyTheme.surface)
+    }
+
+    private func row(_ permission: AgentPermission?) -> some View {
+        let picked = AgentPermission(rawValue: stored) == permission
+        return Button {
+            stored = permission?.rawValue ?? ""
+        } label: {
+            HStack {
+                Text(permission?.name ?? "Your Settings").foregroundStyle(LosttyTheme.textPrimary)
+                Spacer()
+                if picked {
+                    Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(LosttyTheme.accent)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(picked ? .isSelected : [])
     }
 }
 

@@ -60,7 +60,7 @@ enum LosttyRestart {
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
               let handoff = RestartHandoff.peek(at: RestartHandoff.standardURL) else { return false }
         return handoff.windows != nil && handoff.isFresh(now: Date(), isAlive: ProcessLiveness.isAlive)
-    }()
+    }() || KeepTerminalsQuit.restoresFromSnapshot
 
     static func restart(reason: Reason) {
         guard begin() else { return }
@@ -94,16 +94,7 @@ enum LosttyRestart {
             return "The Lostty at \(bundlePath) isn't complete yet (still installing?). Try again in a moment."
         }
         let pid = ProcessInfo.processInfo.processIdentifier
-        let stayAwake = StayAwakeStore.shared
-        let hooks = ClaudeHooksCLI()
-        let handoff = RestartHandoff(
-            pid: pid, at: Date(),
-            claude: Dictionary(uniqueKeysWithValues: ClaudeRuntime.shared.carry().map { ($0.key.uuidString, $0.value) }),
-            stayAwakeOn: stayAwake.isOn, stayAwakeUntil: stayAwake.until,
-            hookAgents: agentsWithHooks { hooks.status(agent: $0) },
-            keepWindows: UserDefaults.ghostty.object(forKey: keepWindowsKey) as? Bool,
-            transcripts: LosttyRestart.transcripts(TurnObserver.shared.carry(), observes: LosttyChannel.current.observesTurns),
-            windows: windows)
+        let handoff = handoff(windows: windows)
         do {
             try handoff.save(to: RestartHandoff.standardURL)
         } catch {
@@ -124,17 +115,32 @@ enum LosttyRestart {
         return nil
     }
 
+    /// What the next Lostty needs to take over from this one.
+    static func handoff(windows: WindowSnapshot?) -> RestartHandoff {
+        let stayAwake = StayAwakeStore.shared
+        let hooks = ClaudeHooksCLI()
+        return RestartHandoff(
+            pid: ProcessInfo.processInfo.processIdentifier, at: Date(),
+            claude: Dictionary(uniqueKeysWithValues: ClaudeRuntime.shared.carry().map { ($0.key.uuidString, $0.value) }),
+            stayAwakeOn: stayAwake.isOn, stayAwakeUntil: stayAwake.until,
+            hookAgents: agentsWithHooks { hooks.status(agent: $0) },
+            keepWindows: UserDefaults.ghostty.object(forKey: keepWindowsKey) as? Bool,
+            transcripts: LosttyRestart.transcripts(TurnObserver.shared.carry(), observes: LosttyChannel.current.observesTurns),
+            windows: windows)
+    }
+
     /// At launch: if the last Lostty restarted (not crashed), put back what
     /// window restoration doesn't: the window setting, Claude's state, Stay
     /// Awake, and up-to-date hooks. Never in the test host. True when it did.
     @discardableResult
     static func resumeIfRestarted(
         from url: URL = RestartHandoff.standardURL,
-        environment: [String: String] = ProcessInfo.processInfo.environment
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        isFresh: (RestartHandoff) -> Bool = { $0.isFresh(now: Date(), isAlive: ProcessLiveness.isAlive) }
     ) -> Bool {
         guard environment["XCTestConfigurationFilePath"] == nil,
               let handoff = RestartHandoff.take(from: url),
-              handoff.isFresh(now: Date(), isAlive: ProcessLiveness.isAlive) else { return false }
+              isFresh(handoff) else { return false }
         // First, as window restoration would have: the rest finds the panes.
         if let windows = handoff.windows, let ghostty = (NSApp.delegate as? AppDelegate)?.ghostty {
             windows.restore(ghostty)

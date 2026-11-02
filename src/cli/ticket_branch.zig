@@ -8,6 +8,12 @@ pub fn baseKey(alloc: Allocator, branch: []const u8) ![]const u8 {
     return std.fmt.allocPrint(alloc, "branch.{s}.lostty-base", .{branch});
 }
 
+/// Lostty sets it on a branch whose name was asked for (`+open-terminal
+/// --branch`, the phone): `+ticket working` leaves that name.
+pub fn keepNameKey(alloc: Allocator, branch: []const u8) ![]const u8 {
+    return std.fmt.allocPrint(alloc, "branch.{s}.lostty-keep-name", .{branch});
+}
+
 /// `+ticket working "<feature>"` names the branch checked out at `dir`
 /// after the feature, when Lostty named that branch and nothing has merged
 /// it yet: the new name, or null when it stays. A name taken by another
@@ -16,6 +22,8 @@ pub fn rename(alloc: Allocator, dir: []const u8, feature: []const u8) ?[]const u
     const branch = git(alloc, dir, &.{ "symbolic-ref", "--quiet", "--short", "HEAD" }) orelse return null;
     const key = baseKey(alloc, branch) catch return null;
     const base = git(alloc, dir, &.{ "config", "--get", key }) orelse return null;
+    const keep = keepNameKey(alloc, branch) catch return null;
+    if (git(alloc, dir, &.{ "config", "--get", keep }) != null) return null;
     if (merged(alloc, dir, branch, base)) return null;
     const name = slug(alloc, feature) orelse return null;
     var n: usize = 1;
@@ -118,4 +126,23 @@ test "ticket branch: renamed until it's merged, never one Lostty didn't name" {
     try run(alloc, repo, &.{ "merge", "-q", "--no-edit", "tickets" });
     try testing.expect(rename(alloc, wt, "Something else") == null);
     try testing.expectEqualStrings("tickets", git(alloc, wt, &.{ "branch", "--show-current" }).?);
+}
+
+test "ticket branch: a name that was asked for stays" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const root = try tmp.dir.realpathAlloc(alloc, ".");
+    const repo = try std.fs.path.join(alloc, &.{ root, "repo" });
+    const wt = try std.fs.path.join(alloc, &.{ root, "wt" });
+    try run(alloc, root, &.{ "init", "-q", "-b", "main", "repo" });
+    try run(alloc, repo, &.{ "commit", "-q", "--allow-empty", "-m", "start" });
+    try run(alloc, repo, &.{ "worktree", "add", "-q", "-b", "race-opus", wt });
+    const base = git(alloc, wt, &.{ "rev-parse", "HEAD" }).?;
+    try run(alloc, repo, &.{ "config", "branch.race-opus.lostty-base", base });
+    try run(alloc, repo, &.{ "config", "branch.race-opus.lostty-keep-name", "true" });
+    try testing.expect(rename(alloc, wt, "Login") == null);
+    try testing.expectEqualStrings("race-opus", git(alloc, wt, &.{ "branch", "--show-current" }).?);
 }
