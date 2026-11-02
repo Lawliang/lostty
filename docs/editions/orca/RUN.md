@@ -1,0 +1,90 @@
+# Orca edition: overnight run
+
+Owner's goal (2026-11-02): by morning, `edition/orca` holds the Orca edition of Lostty
+Beta: every wave of "Bringing Orca into Lostty" (Orca Teardown artifact,
+https://claude.ai/artifact/42sT8R5oBJoLeNEvrKyz3X) built end to end, front end
+included, adapted to the canvas. Owner is asleep: every question takes the
+recommended answer. Don't stop until done.
+
+## Exit condition
+
+All true on `edition/orca`:
+
+1. Every item in the four waves below is built, or recorded here as cut with
+   the reason (only for items that need the owner, such as an APNs key).
+2. Each item has tests of its behavior; targeted suites pass.
+3. Full Mac suite passes except the known `ClaudeUsageTests/formatsResets`
+   failure that is already on `main`; phone package and Zig suites pass.
+4. A ReleaseLocal build of the edition succeeds (no install).
+5. `macos/Sources/Editions/Orca/README.md` explains every feature in plain words.
+
+## Grill (auto-answered with the recommended option)
+
+Round 1
+- Q1 Base `edition/orca` on current `main` only, not on the unmerged Coordinator
+  branch (`more-UI-improvements`)? Yes. That branch waits for its own trial.
+- Q2 Adopt every "Decisions to revisit" recommendation? Yes: short worker-news
+  line plus `+ticket show`; macOS banner only when Lostty isn't frontmost; build
+  the four failure-handling pieces now; permission level per launch with "your
+  settings" as default. Keep raw one-write ticket typing.
+- Q3 Edition data only in `Application Support/Lostty/editions/orca/`, never in
+  Core's canvas save, zone files or board JSON? Yes (AGENTS.md → Editions).
+- Q4 Verify with unit tests and builds; no installs and no app launches
+  overnight (hooks and the installed app are shared with live terminals)? Yes.
+- Q5 Claude first, Codex parity only where the plan names it, no other agents? Yes.
+- Q6 New code in `macos/Sources/Editions/Orca/`, `src/cli/editions/orca/`,
+  `macos/Tests/Editions/`; Core hook-ins small? Yes.
+- Q7 At most 5 agents at once and 9 in total, each in its own worktree branched
+  from `edition/orca`, merged back by the coordinator? Yes.
+
+Round 2
+- Q8 Wake the zone manager with typed `Lostty:` news when its Claude is idle and
+  its input box is empty, short line plus `lostty +ticket show <key>` for
+  anything a worker wrote? Yes.
+- Q9 Silent stop: amber chip on the ticket and card, a news line to the manager,
+  a notice to the owner, never typing into the worker? Yes.
+- Q10 Diff cards and visual cards live in edition data and draw on the canvas as
+  edition items Core never loads? Yes.
+- Q11 macOS banners default to "Needs you only"? Yes.
+- Q12 Per-launch permission level defaults to the owner's own settings (no flag)? Yes.
+- Q13 Phone push: build everything except the APNs credentials, which wait on
+  the owner? Yes.
+- Q14 Owner learns the edition from README.md, opened by "What This Edition
+  Adds…" in the Edition submenu; on/off switches only for features that type
+  into agents or notify? Yes.
+
+Round 3
+- Q15 Morning hand-off: build only; the owner installs with `macos/install.sh`
+  from the orca worktree, then switches from the menu bar? Yes.
+- Q16 Targeted tests after each merge, full suites once at the end? Yes.
+- Q17 Anything that can't be done well overnight ships its smallest correct
+  piece and is recorded here? Yes.
+
+## Plan
+
+Round 1 (parallel, own worktrees `.claude/worktrees/orca-<area>`):
+1. state: wait reasons, staleness, hook hygiene, tmux last-state seed, Codex hooks.
+2. harness: one safe typing function, news queue and manager wake, `+ticket show`,
+   `Next:` replies, refusals told back, worker rules in tickets, tier map in brief.
+3. launch: `.worktreeinclude`, `.lostty/setup`, `+open-terminal` with prompt file
+   and spawn cap, base ref order, resume flags, Codex flags, permission per launch,
+   Quit and Keep Terminals, Discard.
+4. layers: summarizer hardening, recap usage source, skill digest updates and
+   descriptions, Resolve Conflicts button, Agent keep-awake mode.
+5. phone: needs-you vs done, quick reply, saved prompts, connection log and test
+   screen, push rules up to the APNs key.
+
+Round 2 (after round 1 merges):
+6. canvas attention: card dot, zone rollup, Jump order and count, palette state,
+   notification policy, gated macOS banner.
+7. board: silent stop, `--after`, scheduled tickets.
+8. race: Race ×N with diff chips, Keep This One.
+9. review: diff card with drag-to-send notes, visual card, edition guide window.
+
+Round 3: integrate, full suites, ReleaseLocal build, README, reply.
+
+## Log
+
+| When | What | Predicate moved? |
+| --- | --- | --- |
+| start | `edition/orca` from main `a112f204d`; grill answered | setup |
