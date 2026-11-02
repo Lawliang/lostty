@@ -9,6 +9,8 @@ struct BranchRow: Identifiable, Equatable, Sendable {
     var isRebasing: Bool
     /// Where the branch is checked out, when that's a linked worktree.
     var worktreePath: String?
+    /// A git operation paused on this branch (Orca edition).
+    var paused: PausedWorktree?
 
     var id: String { branch.name }
 }
@@ -32,13 +34,14 @@ struct BranchSections: Equatable, Sendable {
         for tree in snapshot.worktrees where !tree.isMain {
             if let branch = tree.branch, linked[branch] == nil { linked[branch] = tree.path }
         }
+        let paused = OrcaConflicts.pausedByBranch(snapshot.worktrees)
         let rows = snapshot.branches
             .sorted { $0.lastCommit != $1.lastCommit ? $0.lastCommit > $1.lastCommit : $0.name < $1.name }
             .map { branch in
                 BranchRow(
                     branch: branch, sessions: placement.byBranch[branch.name] ?? [],
                     isBase: branch.name == snapshot.base, isRebasing: rebasing.contains(branch.name),
-                    worktreePath: linked[branch.name])
+                    worktreePath: linked[branch.name], paused: paused[branch.name])
             }
 
         var sections = BranchSections(detached: placement.detached)

@@ -36,6 +36,8 @@ struct Worktree: Equatable, Sendable {
     /// The branch a rebase in progress here is rewriting.
     var rebasing: String?
     var isMain: Bool
+    /// A merge, rebase or cherry-pick git paused here (Orca edition).
+    var paused: GitPause?
 }
 
 /// Where a repo is: every worktree of it maps to the same location.

@@ -31,6 +31,7 @@ enum RepoReader {
         let worktrees = RepoParse.worktrees(list).map { tree -> Worktree in
             var tree = tree
             tree.rebasing = rebasingBranch(in: tree.path)
+            tree.paused = OrcaConflicts.pause(in: tree.path)
             return tree
         }
         var branches = RepoParse.branches(refs)
