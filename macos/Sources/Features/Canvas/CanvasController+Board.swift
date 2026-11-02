@@ -53,6 +53,7 @@ extension CanvasController {
             return
         }
         setTickets(reported)
+        OrcaNotices.shared.ticketReported(report, from: pane)
     }
 
     /// Whether `ticket`'s project starts its tickets without Start.
