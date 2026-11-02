@@ -1,0 +1,3 @@
+# Ignored files a new Lostty-made worktree gets a private copy of (APFS clone), so it builds at once.
+macos/GhosttyKit.xcframework
+zig-out
