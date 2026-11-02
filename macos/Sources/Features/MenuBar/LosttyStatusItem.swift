@@ -96,6 +96,7 @@ final class LosttyStatusItem: NSObject, NSMenuDelegate {
         if !stayAwake.available && !stayAwake.isOn {
             menu.addItem(action("Set Up Phone Access…", #selector(openPhoneAccess)))
         }
+        menu.addItem(OrcaAgentKeepAwake.shared.menuItem())
 
         menu.addItem(.separator())
         menu.addItem(disabled("Phones"))

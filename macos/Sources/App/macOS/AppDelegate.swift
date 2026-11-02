@@ -425,6 +425,7 @@ class AppDelegate: NSObject,
         // Lostty Mobile: put back power settings a crashed Lostty left
         // changed, then the menu bar icon (Stay Awake for Phone).
         StayAwakeStore.shared.start()
+        OrcaAgentKeepAwake.shared.start()
         // While Stay Awake is on: Wi-Fi gone, move to the iPhone's hotspot.
         Hotswitch.shared.start()
         LosttyStatusItem.shared.installIfEnabled()
