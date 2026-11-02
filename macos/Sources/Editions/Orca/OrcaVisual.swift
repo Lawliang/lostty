@@ -24,15 +24,14 @@ enum OrcaVisual {
     /// regular `.html` or `.htm` file, not a link, no bigger than
     /// `sizeLimit`, and not straight in the home folder or `/`, whose read
     /// access would reach everything.
-    static func page(_ path: String) -> URL? {
+    static func page(_ path: String, home: String = NSHomeDirectory()) -> URL? {
         guard path.hasPrefix("/"), ["html", "htm"].contains(URL(fileURLWithPath: path).pathExtension.lowercased()),
               let attributes = try? FileManager.default.attributesOfItem(atPath: path),
               attributes[.type] as? FileAttributeType == .typeRegular,
               (attributes[.size] as? Int ?? .max) <= sizeLimit else { return nil }
         let url = URL(fileURLWithPath: path).standardizedFileURL
         let folder = url.deletingLastPathComponent().path
-        guard folder != "/", folder != FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path
-        else { return nil }
+        guard folder != "/", folder != URL(fileURLWithPath: home).standardizedFileURL.path else { return nil }
         return url
     }
 
