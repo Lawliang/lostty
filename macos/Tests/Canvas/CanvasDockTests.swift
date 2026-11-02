@@ -36,7 +36,7 @@ struct CanvasDockTests {
 
     @Test func eachAddMenuItemHasItsOwnKeyAndNoneIsTheDocks() {
         let keys = CanvasAddMenuView.Item.allCases.map(\.key)
-        #expect(keys == ["t", "m", "z"])
+        #expect(keys == ["t", "m", "z", "r"])
         #expect(Set(keys).count == keys.count)
         #expect(!keys.contains("d"))
     }
