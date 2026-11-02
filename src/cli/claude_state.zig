@@ -179,14 +179,18 @@ fn unmark(marker: ?[]const u8) void {
 }
 
 /// Keeps the pane's last state in its tmux pane option, which the tmux
-/// server holds while Lostty is down; the app reads it at launch.
+/// server holds while Lostty is down; the app reads it at launch. The
+/// bare wait reason goes beside it for the phone.
 fn record(alloc: Allocator, state: protocol.State, wait: ?orca.Wait, from: orca.Agent) void {
     if (std.posix.getenv("TMUX") == null) return;
     const tmux_pane = std.posix.getenv("TMUX_PANE") orelse return;
     const json = orca.hookRecord(alloc, state, wait, from, std.time.timestamp()) orelse return;
     _ = std.process.Child.run(.{
         .allocator = alloc,
-        .argv = &.{ "tmux", "set-option", "-p", "-t", tmux_pane, orca.tmux_option, json },
+        .argv = &.{
+            "tmux",       "set-option", "-p", "-t",      tmux_pane,        orca.tmux_option,           json, ";",
+            "set-option", "-p",         "-t", tmux_pane, orca.wait_option, orca.waitWord(state, wait),
+        },
     }) catch {};
 }
 

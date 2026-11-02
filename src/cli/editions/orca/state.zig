@@ -148,6 +148,15 @@ pub fn unmark(path: []const u8) bool {
 /// server keeps while Lostty is down.
 pub const tmux_option = "@lostty_hook";
 
+/// The pane option the phone reads for why a terminal waits
+/// (`TmuxRemote.waitOption`): the bare reason while it waits, else empty.
+pub const wait_option = "@lostty_wait";
+
+pub fn waitWord(state: protocol.State, wait: ?Wait) []const u8 {
+    if (state != .idle) return "";
+    return if (wait) |w| @tagName(w) else "";
+}
+
 /// What the pane option holds: `{"state":"idle","wait":"permission","from":"claude","at":1793613895}`,
 /// `at` in Unix seconds. Only for states the app keeps (busy, idle, exit,
 /// agents, resumed); null for the rest.
@@ -350,5 +359,8 @@ test "orca state: the tmux record keeps only states, with when and why" {
         \\{"state":"busy","from":"codex","at":7}
     , hookRecord(a, .busy, null, .codex, 7).?);
     try t.expect(hookRecord(a, .tool, null, .claude, 7) == null);
+    try t.expectEqualStrings("question", waitWord(.idle, .question));
+    try t.expectEqualStrings("", waitWord(.idle, null));
+    try t.expectEqualStrings("", waitWord(.busy, .permission));
     try t.expect(hookRecord(a, .subagent, null, .claude, 7) == null);
 }
