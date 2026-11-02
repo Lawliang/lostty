@@ -134,7 +134,13 @@ extension LosttyNotifications {
         post(LosttyNotification(
             kind: .keptWorktree(branch: branch),
             title: "Kept \(branch) in \(repo)",
-            detail: "Its worktree stays: \(reason)."))
+            detail: "Its worktree stays: \(reason).",
+            // Orca: or goes, if you say so.
+            actionTitle: "Discard…",
+            action: {
+                guard let target = WorktreeDiscard.target(for: folder) else { return }
+                WorktreeDiscard.confirmAndDiscard(target, closesCard: false)
+            }))
     }
 }
 #endif
