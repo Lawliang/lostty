@@ -399,6 +399,7 @@ class AppDelegate: NSObject,
         ClaudeRuntime.shared.turnEnded = { pane, path in
             turnEnded(pane, path)
             if recaps { RecapTitles.shared.turnEnded(pane: pane, path: path) }
+            CanvasController.shared?.orcaTurnEnded(pane)
         }
         RecapTitles.shared.changed = { pane in
             CanvasController.shared?.cards.first { $0.surfaceTree.contains { $0.id == pane } }?.applyTitleToWindow()

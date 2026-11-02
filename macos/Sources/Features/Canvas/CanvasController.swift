@@ -146,6 +146,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         observe()
         // A window dragged onto the title bar moves onto the canvas.
         CanvasDrop.shared.start()
+        orcaStartBoard()
     }
 
     @available(*, unavailable)
@@ -260,6 +261,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
                 return groupDragged(event) ? nil : event
             default:
                 updateGroupHover(at: event.locationInWindow)
+                orcaTetherHover(at: event.locationInWindow)
                 return event
             }
         }
@@ -470,6 +472,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         sidebar.focusedSurfaceID = card.focusedSurface?.id
         for (id, view) in views { view.isFocusedCard = id == card.id }
         for panel in ticketPanels.values { panel.isFocusedCard = false }
+        orcaUpdateTether()
     }
 
     func bringToFront(_ id: UUID) {
@@ -982,7 +985,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     func setTickets(_ new: [CanvasTicket]) {
         guard new != tickets else { return }
         relistTickets()
-        orcaTellManagers(from: tickets, to: new)
+        orcaTicketsChanged(from: tickets, to: new)
         tickets = new
         saveSoon()
         writeZoneFiles()

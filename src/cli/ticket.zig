@@ -38,7 +38,7 @@ const verbs = [_]struct { name: []const u8, min: usize, max: usize }{
 const usage =
     \\usage: lostty +ticket review <key> "<one line on what changed>"
     \\       lostty +ticket blocked <key> "<why>"
-    \\       lostty +ticket add "<feature>" "<summary>" ["<details>"]
+    \\       lostty +ticket add "<feature>" "<summary>" ["<details>"] [--after <key>]
     \\       lostty +ticket assign <key> "<feature>"
     \\       lostty +ticket list
     \\       lostty +ticket show <key>
@@ -77,7 +77,11 @@ pub fn run(gpa: Allocator) !u8 {
     defer err.flush() catch {};
 
     const argv = try std.process.argsAlloc(alloc);
-    const args = parse(argsAfter(argv)) orelse {
+    const split = try orca.splitAfter(alloc, argsAfter(argv)) orelse {
+        try err.writeAll(usage);
+        return 1;
+    };
+    const args = parse(split.args) orelse {
         try err.writeAll(usage);
         return 1;
     };
@@ -95,7 +99,7 @@ pub fn run(gpa: Allocator) !u8 {
         return 0;
     }
     if (std.mem.eql(u8, args[0], "show")) return orca.runShow(alloc, pane, args[1], out, err);
-    const seq = try protocol.encodeUserVar(alloc, user_var_name, try json(alloc, args), std.posix.getenv("TMUX") != null);
+    const seq = try protocol.encodeUserVar(alloc, user_var_name, try json(alloc, try orca.withAfter(alloc, args, split.after)), std.posix.getenv("TMUX") != null);
     const tty = claude_state.openTerminal(alloc) orelse {
         try err.writeAll("ticket: can't reach this pane's terminal\n");
         return 1;

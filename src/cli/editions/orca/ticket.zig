@@ -24,6 +24,43 @@ pub fn reply(verb: []const u8) []const u8 {
 
 const refused = "If Lostty can't take it, it types why here.";
 
+/// `+ticket` arguments with `--after <key>` taken out, and that key.
+pub const Split = struct { args: []const []const u8, after: ?[]const u8 = null };
+
+/// Takes `--after <key>` out of an add's arguments, wherever it sits: the
+/// smallest piece of Orca's task graph, a ticket that stays queued until
+/// ticket `key` is done. Null when `--after` comes twice, has no key, or
+/// is on another verb.
+pub fn splitAfter(alloc: Allocator, args: []const []const u8) Allocator.Error!?Split {
+    var rest: std.ArrayList([]const u8) = .empty;
+    var after: ?[]const u8 = null;
+    var i: usize = 0;
+    while (i < args.len) : (i += 1) {
+        if (!std.mem.eql(u8, args[i], "--after")) {
+            try rest.append(alloc, args[i]);
+            continue;
+        }
+        if (after != null or i + 1 >= args.len) return null;
+        const key = std.mem.trim(u8, args[i + 1], " \t\r\n");
+        if (key.len == 0) return null;
+        after = key;
+        i += 1;
+    }
+    if (after != null and (rest.items.len == 0 or !std.mem.eql(u8, rest.items[0], "add"))) return null;
+    return .{ .args = try rest.toOwnedSlice(alloc), .after = after };
+}
+
+/// The report's arguments with `"--after", key` last, as the app reads
+/// them (OrcaAfter.split); `args` when there's no key.
+pub fn withAfter(alloc: Allocator, args: []const []const u8, after: ?[]const u8) Allocator.Error![]const []const u8 {
+    const key = after orelse return args;
+    const out = try alloc.alloc([]const u8, args.len + 2);
+    @memcpy(out[0..args.len], args);
+    out[args.len] = "--after";
+    out[args.len + 1] = key;
+    return out;
+}
+
 pub const Ticket = struct {
     key: []const u8,
     feature: []const u8,
@@ -128,4 +165,38 @@ test "orca ticket: each report's reply says what to do next" {
     try t.expect(std.mem.indexOf(u8, reply("blocked"), "End your turn") != null);
     try t.expect(std.mem.startsWith(u8, reply("add"), "sent."));
     try t.expectEqualStrings("sent", reply("list"));
+}
+
+test "orca ticket: --after comes out of an add, wherever it sits" {
+    const t = std.testing;
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    const last = (try splitAfter(alloc, &.{ "add", "Login", "Logout button", "--after", "TB-6" })).?;
+    try t.expectEqual(@as(usize, 3), last.args.len);
+    try t.expectEqualStrings("TB-6", last.after.?);
+    const middle = (try splitAfter(alloc, &.{ "add", "--after", "tb-6", "Login", "Logout", "Details" })).?;
+    try t.expectEqualStrings("Details", middle.args[3]);
+    try t.expectEqualStrings("tb-6", middle.after.?);
+    const plain = (try splitAfter(alloc, &.{ "review", "TB-7", "Done" })).?;
+    try t.expect(plain.after == null and plain.args.len == 3);
+    try t.expect(try splitAfter(alloc, &.{ "add", "Login", "Logout", "--after" }) == null);
+    try t.expect(try splitAfter(alloc, &.{ "add", "Login", "Logout", "--after", " " }) == null);
+    try t.expect(try splitAfter(alloc, &.{ "add", "Login", "Logout", "--after", "TB-1", "--after", "TB-2" }) == null);
+    try t.expect(try splitAfter(alloc, &.{ "review", "TB-7", "Done", "--after", "TB-6" }) == null);
+}
+
+test "orca ticket: an add with --after reaches the app with the key last" {
+    const t = std.testing;
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    const split = (try splitAfter(alloc, &.{ "add", "Login", "Logout", "--after", "TB-6" })).?;
+    const args = try withAfter(alloc, split.args, split.after);
+    const out = try std.json.Stringify.valueAlloc(alloc, args, .{});
+    try t.expectEqualStrings(
+        \\["add","Login","Logout","--after","TB-6"]
+    , out);
+    const plain = try withAfter(alloc, split.args, null);
+    try t.expectEqual(@as(usize, 3), plain.len);
 }
