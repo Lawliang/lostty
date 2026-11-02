@@ -102,6 +102,10 @@ Round 3: integrate, full suites, ReleaseLocal build, README, reply.
 | review | merged (userVarChanged conflict with harness resolved: visual var + `orcaReported`): diff card with notes in Orca's format, drag to card or empty canvas, `+visual` sandboxed web card, Past Sessions per zone, "What This Edition Adds…" guide | round 2: 3 of 4 |
 | race | merged clean: Race… on the + menu (R), one pinned base, 2–5 rows, permission picker, diff chip every 15 s, Keep This One (Discard Others / Ask to Close). Cut: CLI path still fetches per entry | round 2: 4 of 4 |
 | README | rewritten by area, with what it installs and what to look at first | predicate 5 |
+| disk | disk filled (helper worktree builds); with the owner's OK removed the 9 merged helper worktrees, 37 other merged clean worktrees, and caches in the rest: 206 GB free | — |
+| suites | Mac: only `formatsResets` (known); BranchSummarizer and GuardServer failed under load and passed on rerun. Phone: 329 pass. Zig: 2865/2872 pass, 7 skipped; only the xcodebuild step fails (same known test) | predicates 2–3 |
+| release | ReleaseLocal beta build with `LOSTTY_EDITION=orca`, as install.sh builds it: BUILD SUCCEEDED, Info.plist says orca. Not installed | predicate 4 |
+| done | all five exit predicates hold | done |
 | round 2 | race agent launched after launch merged; `OrcaSilentStops` shared model added so board (writer) and attention (reader) can run side by side; board + attention launched | running |
 
-Resume note: all 9 slices are merged. Next: full suites (engine build, Mac tests, phone `swift test`, Zig tests), fix what breaks, ReleaseLocal build, final reply.
+Resume note: run complete. To try it: `macos/install.sh --edition orca` from this worktree (ask-first, after `+peers`), then menu bar → Edition → Orca.
