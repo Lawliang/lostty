@@ -460,6 +460,8 @@ class AppDelegate: NSObject,
             ClaudeTmuxSync.shared.start()
             // Ends the trace of a Claude interrupted with Esc or Ctrl+C.
             ClaudeWorkingLineWatch.shared.start()
+            // Orca edition: hooks heard while Lostty was down, quiet lights.
+            OrcaAgentState.start()
             // Lostty Mobile: each pane's skin, for the phone's rows.
             SkinTmuxSync.shared.start()
             // Lostty Mobile: session labels as tab titles; a phone attaching
@@ -468,6 +470,7 @@ class AppDelegate: NSObject,
             // Lostty Mobile: terminals the phone asks for, opened here.
             NewTerminalRequests.shared.start(ghostty)
             // Lostty Mobile: the phone's notifications (🔔).
+            NotesKeeper.shared.onSave = { OrcaPushKeeper.shared.notesChanged($0, phones: $1) }
             NotesKeeper.shared.start()
         }
 
@@ -656,6 +659,8 @@ class AppDelegate: NSObject,
         // Lostty: the session as it is, for "Continue your last session?".
         LastSessionStore.shared.saveForQuit(
             deliberate: quitIsDeliberate && !LosttyRestart.isRestarting && !KeepTerminalsQuit.isKeeping)
+        // Orca edition: hooks from here on are news for the next launch.
+        OrcaHookSeed.shared.stop()
 
         // We have no notifications we want to persist after death,
         // so remove them all now. In the future we may want to be

@@ -112,6 +112,7 @@ struct SessionsScreen: View {
                 Task { await store.kill(session) }
             }
             .sensoryFeedback(.impact(weight: .medium), trigger: editing) { _, now in now }
+            .modifier(OpenFromPush(open: openTerminal))
             // Nothing left to edit.
             .onChange(of: store.sessions.isEmpty) { _, empty in if empty { editing = false } }
             .onAppear {
@@ -147,7 +148,7 @@ struct SessionsScreen: View {
             let active = groups.active.filter(inProject)
             let inactive = groups.inactive.filter(inProject)
             let states = Dictionary(uniqueKeysWithValues: active.map {
-                ($0.id, labels[$0.id].map { ActiveState($0.status) } ?? nil)
+                ($0.id, labels[$0.id].map { ActiveState($0) } ?? nil)
             })
             let counts = Dictionary(grouping: states.values.compactMap { $0 }) { $0 }.mapValues(\.count)
             // A filter whose last terminal moved on shows everything again.
@@ -181,6 +182,7 @@ struct SessionsScreen: View {
                     }
                     ForEach(active.filter { shown == nil || states[$0.id] == shown }, id: \.id) { session in
                         row(session, now: context.date)
+                        if session.waitReason != nil && !editing { QuickReplyBar(session: session) }
                     }
                 }
                 if !inactive.isEmpty {
@@ -578,14 +580,15 @@ private enum SessionRowMotion {
     static let settle: Animation = .spring(duration: 0.35, bounce: 0.2)
 }
 
-/// What an Active terminal is doing, for the filter pills.
+/// What an Active terminal is doing, for the filter pills. A waiting one
+/// needs you (it asks, or failed) or is done (Orca edition).
 enum ActiveState: CaseIterable, Hashable {
-    case waiting, working, ready, idle
+    case needsYou, done, working, ready, idle
 
     /// nil for a terminal no Mac window shows.
-    init?(_ status: SessionRow.Status) {
-        switch status {
-        case .waiting: self = .waiting
+    init?(_ row: SessionRow) {
+        switch row.status {
+        case .waiting: self = row.waitReason?.attention == .done ? .done : .needsYou
         case .working: self = .working
         case .ready: self = .ready
         case .idle: self = .idle
@@ -594,11 +597,12 @@ enum ActiveState: CaseIterable, Hashable {
     }
 
     /// Waiting on you or working: its label takes the skin's accent.
-    var isBusy: Bool { self == .waiting || self == .working }
+    var isBusy: Bool { self == .needsYou || self == .done || self == .working }
 
     var title: String {
         switch self {
-        case .waiting: "Waiting on You"
+        case .needsYou: Attention.needsYou.title
+        case .done: Attention.done.title
         case .working: "Working"
         case .ready: "Ready"
         case .idle: "Idle"
@@ -639,7 +643,7 @@ private struct SessionRowView: View {
                 // The axolotl and chevron sit level with this line (about the
                 // middle of title, branch and state), so a row that grows
                 // keeps them up top. Without a state line, they center.
-                .modifier(MascotLevel(isOn: ActiveState(row.status) != nil))
+                .modifier(MascotLevel(isOn: ActiveState(row) != nil))
                 // What its Claude is doing right now, or asks to do.
                 if let action = row.action {
                     Text(action)
@@ -651,12 +655,14 @@ private struct SessionRowView: View {
                 }
                 // What it's doing, as the filter pills name it; nothing for a
                 // terminal no Mac window shows.
-                if let state = ActiveState(row.status) {
+                if let state = ActiveState(row) {
                     Group {
                         if state == .working {
                             WorkingLine(spinner: row.spinner, color: colors.prompt, detail: colors.secondary)
                         } else {
-                            StatusLabel(state: state, color: state.isBusy ? colors.prompt : colors.primary)
+                            StatusLabel(
+                                title: row.waitReason?.title ?? state.title,
+                                color: state.isBusy ? colors.prompt : colors.primary)
                         }
                     }
                     .padding(.top, row.action == nil ? 5 : 1)
@@ -728,7 +734,8 @@ private struct SessionRowView: View {
     /// What VoiceOver says for an axolotl; empty where the text says it.
     private var spokenStatus: String {
         switch row.status {
-        case .waiting, .ready: row.statusText
+        case .waiting: row.waitReason?.title ?? row.statusText
+        case .ready: row.statusText
         case .working: reduceMotion ? "" : row.statusText
         case .idle(let since): since.isEmpty ? "Idle" : "Idle, \(since)"
         case .lastUsed: ""
@@ -787,15 +794,15 @@ private struct MascotLevel: ViewModifier {
 /// A row's state under its branch, ending on a still dot ("Ready."). Working
 /// has its own line (`WorkingLine`).
 private struct StatusLabel: View {
-    let state: ActiveState
+    let title: String
     let color: Color
 
     var body: some View {
-        Text(state.title + ".")
+        Text(title + ".")
             .font(.system(.caption, design: .rounded).weight(.bold))
             .tracking(0.3)
             .foregroundStyle(color)
-            .accessibilityLabel(state.title)
+            .accessibilityLabel(title)
     }
 }
 

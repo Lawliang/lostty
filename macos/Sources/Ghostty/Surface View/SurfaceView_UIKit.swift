@@ -76,6 +76,7 @@ extension Ghostty {
         private lazy var keyRow: KeyRowView = {
             let row = KeyRowView()
             row.onKey = { [weak self] key in self?.rowKey(key) }
+            row.onText = { [weak self] text in self?.insertText(text) }
             return row
         }()
         /// Lostty's keyboard (return makes a new line, Send sends), unless the

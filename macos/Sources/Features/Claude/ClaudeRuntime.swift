@@ -25,6 +25,17 @@ final class ClaudeRuntime: ObservableObject {
     /// it finishes its turn or exits, and on a new prompt.
     @Published private(set) var actions: [UUID: String] = [:]
 
+    /// Why each waiting pane's agent waits (Orca edition): set when it
+    /// stops, kept until it works again or exits, seen or not.
+    @Published private(set) var waits: [UUID: PaneWait] = [:]
+
+    /// When each pane's hooks (or its working line) last said anything:
+    /// a light with nothing heard for long is quiet, not done.
+    private(set) var heard: [UUID: Date] = [:]
+
+    /// When the restart this Lostty came from handed its Claudes on.
+    private(set) var restoredAt: Date?
+
     /// An agent finished its turn (or stopped to ask permission) in a pane,
     /// naming its conversation file: the turn observer's cue. Set at launch.
     var turnEnded: @MainActor (UUID, String) -> Void = { _, _ in }
@@ -81,6 +92,11 @@ final class ClaudeRuntime: ObservableObject {
 
     func userVarChanged(_ id: UUID, name: String, value: String) {
         guard name == ClaudeConstants.userVarName else { return }
+        heard[id] = now()
+        if ClaudeMessage.isStart(value) {
+            agentSeen(id, ClaudeMessage.agentKind(value))
+            return
+        }
         if let event = ClaudeMessage.task(value) {
             PaneTasks.shared.apply(event, to: id)
             return
@@ -115,13 +131,15 @@ final class ClaudeRuntime: ObservableObject {
         // Only a turn that was under way ends: anything printed in a pane can
         // carry this user var, so an idle out of nowhere names no file.
         let turnUnderWay = !phase(id).isOff
-        let permission = ClaudeMessage.isPermission(value)
-        apply(state, to: id, permission: permission)
+        let wait = state == .idle ? ClaudeMessage.wait(value) ?? .finished : nil
+        let asks = wait?.asksOwner == true
+        apply(state, to: id, wait: wait)
+        if asks, let action = ClaudeMessage.waitAction(value) { setAction(action, for: id) }
         switch state {
         case .busy:
             hookTurns[id] = hookTurns[id] ?? now()
             handoffSignal(id, .prompted)
-        case .idle where !permission:
+        case .idle where !asks:
             // A Stop with subagents or shells still working says `agents`.
             PaneTasks.shared.clear(id)
         case .exit: hookTurns[id] = nil
@@ -136,7 +154,7 @@ final class ClaudeRuntime: ObservableObject {
         // The conversation to resume after the Mac restarts.
         LastSessionStore.shared.conversation(id, transcript: path)
         if turnUnderWay { turnEnded(id, path) }
-        if !permission, let start = hookTurns.removeValue(forKey: id) {
+        if !asks, let start = hookTurns.removeValue(forKey: id) {
             handoffSignal(id, .stopped(transcript: path))
             requestEnded(id, path, start)
         }
@@ -165,7 +183,15 @@ final class ClaudeRuntime: ObservableObject {
         sawSpinner.remove(id)
         hookTurns[id] = nil
         setAction(nil, for: id)
+        waits[id] = nil
+        heard[id] = nil
         handoffSignal(id, .gone)
+    }
+
+    /// The pane's working line showed (`ClaudeWorkingLineWatch`): Claude
+    /// works, though no hook said so lately.
+    func confirmWorking(_ id: UUID) {
+        heard[id] = now()
     }
 
     /// A pane is focused when its window is key and it is the selected pane.
@@ -225,11 +251,13 @@ final class ClaudeRuntime: ObservableObject {
         return false
     }
 
-    /// `permission`: an `idle` that asks permission for the last action,
-    /// which then stays to say what it asks.
-    func apply(_ state: ClaudeState, to id: UUID, permission: Bool = false) {
+    /// `wait`: why an `idle` waits; one that asks the owner keeps the
+    /// action, to say what it asks.
+    func apply(_ state: ClaudeState, to id: UUID, wait: PaneWait? = nil) {
         let next = phase(id).applying(state, now: now())
         store(next, for: id)
+        let reason = state == .idle ? wait ?? .finished : nil
+        if waits[id] != reason { waits[id] = reason }
 
         if next == .off { sawSpinner.remove(id) }
         switch state {
@@ -246,7 +274,7 @@ final class ClaudeRuntime: ObservableObject {
             awaiting.remove(id)
             setAction(nil, for: id)
         case .idle:
-            if !permission { setAction(nil, for: id) }
+            if wait?.asksOwner != true { setAction(nil, for: id) }
             // Waiting for the user. Focused now means they see it already.
             if !unfocused.contains(id) {
                 seen.insert(id)
@@ -289,6 +317,8 @@ struct ClaudeCarry: Codable, Equatable {
 
     var activity: Activity
     var action: String?
+    /// Why it waited (Orca edition); nil from a build before it.
+    var wait: PaneWait?
 }
 
 extension ClaudeRuntime {
@@ -300,21 +330,44 @@ extension ClaudeRuntime {
             carried[id] = ClaudeCarry(activity: subagents ? .subagents : .working, action: actions[id])
         }
         for id in awaiting {
-            carried[id] = ClaudeCarry(activity: .waiting, action: actions[id])
+            carried[id] = ClaudeCarry(activity: .waiting, action: actions[id], wait: waits[id])
         }
         return carried
     }
 
     /// After a restart: the panes' Claudes as the old Lostty last saw them.
     /// The restored panes keep their UUIDs.
-    func restore(_ carried: [UUID: ClaudeCarry]) {
+    func restore(_ carried: [UUID: ClaudeCarry], at handedOn: Date? = nil) {
+        restoredAt = handedOn
         for (id, carry) in carried {
             switch carry.activity {
             case .working: store(.racing(since: now()), for: id)
             case .subagents: store(.racing(since: now(), subagents: true), for: id)
-            case .waiting: awaiting.insert(id)
+            case .waiting:
+                awaiting.insert(id)
+                waits[id] = carry.wait ?? .finished
             }
             setAction(carry.action, for: id)
+        }
+    }
+
+    /// At launch (Orca edition): a pane's last state as its hook left it in
+    /// tmux while Lostty was down (`OrcaHookSeed`). Only for a pane no hook
+    /// has spoken for since; the working-line check corrects a stale light.
+    func seed(_ id: UUID, state: ClaudeState, wait: PaneWait?, at: Date) {
+        guard heard[id] == nil else { return }
+        heard[id] = at
+        switch state {
+        case .busy, .resumed: store(.racing(since: at), for: id)
+        case .agents: store(.racing(since: at, subagents: true), for: id)
+        case .idle:
+            store(.off, for: id)
+            waits[id] = wait ?? .finished
+            awaiting.insert(id)
+        case .exit:
+            store(.off, for: id)
+            waits[id] = nil
+            awaiting.remove(id)
         }
     }
 }
@@ -326,6 +379,7 @@ extension ClaudeRuntime {
 final class PaneClaude: ObservableObject {
     @Published private(set) var phase: TracePhase = .off
     @Published private(set) var awaiting = false
+    @Published private(set) var wait: PaneWait?
     private var watchers: Set<AnyCancellable> = []
 
     init(_ id: UUID, runtime: ClaudeRuntime = .shared) {
@@ -334,6 +388,9 @@ final class PaneClaude: ObservableObject {
             .store(in: &watchers)
         runtime.$awaiting.map { $0.contains(id) }.removeDuplicates()
             .sink { [weak self] in self?.awaiting = $0 }
+            .store(in: &watchers)
+        runtime.$waits.map { $0[id] }.removeDuplicates()
+            .sink { [weak self] in self?.wait = $0 }
             .store(in: &watchers)
     }
 }

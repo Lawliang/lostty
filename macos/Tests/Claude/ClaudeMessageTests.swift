@@ -46,10 +46,10 @@ struct ClaudeMessageTests {
     }
 
     @Test func readsAPermissionWait() {
-        #expect(ClaudeMessage.isPermission(#"{"v":1,"state":"idle","permission":true}"#))
-        #expect(ClaudeMessage.decode(#"{"v":1,"state":"idle","permission":true}"#) == .idle)
-        #expect(!ClaudeMessage.isPermission(#"{"v":1,"state":"idle"}"#))
-        #expect(!ClaudeMessage.isPermission(#"{"v":1,"state":"idle","permission":false}"#))
+        #expect(ClaudeMessage.wait(#"{"v":1,"state":"idle","wait":"permission"}"#) == .permission)
+        #expect(ClaudeMessage.decode(#"{"v":1,"state":"idle","wait":"permission"}"#) == .idle)
+        #expect(ClaudeMessage.wait(#"{"v":1,"state":"idle"}"#) == nil)
+        #expect(ClaudeMessage.wait(#"{"v":1,"state":"idle","wait":"bored"}"#) == nil)
     }
 
     @Test func matchesTheZigEncoder() {
@@ -61,7 +61,7 @@ struct ClaudeMessageTests {
         // Exact JSON `+claude-state idle` encodes (see protocol.zig).
         #expect(ClaudeMessage.transcript(#"{"v":1,"state":"idle","transcript":"/Users/a/.claude/projects/p/s.jsonl"}"#)
             == "/Users/a/.claude/projects/p/s.jsonl")
-        #expect(ClaudeMessage.transcript(#"{"v":1,"state":"idle","permission":true,"transcript":"/t.jsonl"}"#) == "/t.jsonl")
+        #expect(ClaudeMessage.transcript(#"{"v":1,"state":"idle","wait":"permission","transcript":"/t.jsonl"}"#) == "/t.jsonl")
         #expect(ClaudeMessage.decode(#"{"v":1,"state":"idle","transcript":"/t.jsonl"}"#) == .idle)
         #expect(ClaudeMessage.transcript(#"{"v":1,"state":"idle"}"#) == nil)
         #expect(ClaudeMessage.transcript(#"{"v":1,"state":"idle","transcript":""}"#) == nil)

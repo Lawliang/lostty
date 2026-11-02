@@ -73,6 +73,8 @@ extension Ghostty {
         private let flowMode = UIButton(type: .system)
         private let esc = UIButton(type: .system)
         private let globe = UIButton(type: .system)
+        /// Orca edition: the saved prompts' menu.
+        private lazy var prompts = SavedPromptsStore.keyRowButton { [weak self] in self?.onText?($0) }
         private var repeatTimer: Timer?
         private let tap = UIImpactFeedbackGenerator(style: .light)
         /// The keyboard's height, down to the screen's edge. iOS sizes an
@@ -106,7 +108,7 @@ extension Ghostty {
         /// point or two off a key typed nothing (8% of taps in one session).
         override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
             let hit = super.hitTest(point, with: event)
-            let keys: [UIView] = rows.flatMap { $0.map(\.button) } + [esc, globe, send, flowMode]
+            let keys: [UIView] = rows.flatMap { $0.map(\.button) } + [esc, globe, prompts, send, flowMode]
             // A gap hits UIKit's own content view, not this one: anything
             // but a key counts.
             guard let hit, point.y >= Self.top, !keys.contains(where: { hit.isDescendant(of: $0) }) else { return hit }
@@ -409,6 +411,7 @@ extension Ghostty {
                 button.addAction(UIAction { [weak self] _ in self?.feedback(); self?.onRowKey?(key) }, for: .touchUpInside)
                 addSubview(button)
             }
+            addSubview(prompts)
         }
 
         // MARK: Layout
@@ -435,13 +438,15 @@ extension Ghostty {
             // The strip, where iOS puts the globe and mic.
             let stripTop = y - Self.rowGap + Self.stripGap
             let stripKeyWidth = keyWidth(Board.returnWidth) + Self.sendExtra
-            // esc and the globe, send and flow (each a little wider than
-            // return), side by side, the row centered. esc and the globe with
-            // the gap between them span send's width.
-            let smallWidth = (stripKeyWidth - Self.keyGap) / 2
-            let stripWidth = 2 * smallWidth + 2 * stripKeyWidth + 3 * Self.keyGap
+            // esc, the globe and the saved prompts, send and flow (each a
+            // little wider than return), side by side, as wide as the letter
+            // rows. The three small keys share what send and flow leave.
+            let smallWidth = (width - 2 * Self.side - 2 * stripKeyWidth - 4 * Self.keyGap) / 3
+            let stripWidth = 3 * smallWidth + 2 * stripKeyWidth + 4 * Self.keyGap
             var x = (width - stripWidth) / 2
-            for (button, w) in [(esc, smallWidth), (globe, smallWidth), (send, stripKeyWidth), (flowMode, stripKeyWidth)] {
+            for (button, w) in [
+                (esc, smallWidth), (globe, smallWidth), (prompts, smallWidth), (send, stripKeyWidth), (flowMode, stripKeyWidth),
+            ] {
                 button.frame = CGRect(x: x, y: stripTop, width: w, height: Self.stripHeight)
                 x += w + Self.keyGap
             }

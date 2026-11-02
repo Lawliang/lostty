@@ -57,3 +57,57 @@ next launch puts every card back. A menu setting makes ⌘Q do this too.
 
 **Discard.** Deletes a worktree you don't want, after asking first.
 
+### Knowing what agents are doing
+
+- **It says why it waits.** When a terminal stops for you, the overlay
+  now says "Needs your OK" (Claude asks to run something), "Has a
+  question", "Failed" (an error ended its turn) or "Ready for response".
+  The pop-up notice says "Failed" or "Ready" the same way.
+- **A light never goes stale silently.** If a terminal's light keeps
+  running with no news from Claude for 30 minutes, the light dims and the
+  corner says "no update in 34m". It is never shown as done just because
+  it went quiet.
+- **Nothing is lost while Lostty is closed.** What Claude does while
+  Lostty is quit or restarting is kept with the terminal, and Lostty picks
+  it up when it opens again.
+- **Only real Claude sessions light a terminal.** Claude background jobs,
+  and Cursor, Grok or Devin borrowing Claude's settings, no longer do.
+- **Codex says more.** Codex terminals now show what Codex is doing, and
+  stop their light at once when you press Esc.
+
+Hooks this adds (Connect again from the "isn't connected" bubble once):
+Claude's PermissionRequest (prints nothing, so it never answers for you),
+StopFailure and PostCompact; Codex's SessionStart, PreToolUse and
+Interrupt. Codex asks you to trust its new hooks once.
+
+### On the phone
+
+- **Needs You or Done.** A terminal waiting on you now says why: "Needs your
+  OK" (Claude asks permission), "Has a question", "Failed", or "Done" (it
+  finished and waits for your next message). The pills at the top split into
+  Needs You and Done, terminals that need you list first, and the 🔔 inbox
+  can show only one kind.
+- **Quick reply.** Under a waiting terminal there's a reply box. Type and
+  send without opening the terminal. Your Mac checks the terminal first, so
+  a reply never lands in a permission prompt, a question menu, or a plain
+  shell whose Claude has quit. If your Mac can't be reached, the reply isn't
+  sent and stays in the box; nothing is sent later behind your back.
+- **Yes and No.** When Claude asks permission, the row shows Yes and No once
+  the phone has read the prompt on screen. No buttons if it can't find it.
+- **Saved prompts.** "continue", "run the tests" and "/compact" to start.
+  The speech bubble on the terminal's key row types one (you press Send),
+  and the reply box offers them too. Change the list in Settings → Saved
+  Prompts.
+- **Connection log.** Settings → Connection Log shows the last 50 times the
+  phone reached your Mac or couldn't, and why, with a Test Connection
+  button.
+- **Push (almost).** Your Mac can push a banner to the phone when a terminal
+  needs you or finishes, with no server in between. It pushes only when
+  you've been away from the Mac for 2 minutes (you can change that), never
+  for a terminal you have open on the phone, at most once a minute per
+  terminal, and a note you read anywhere takes its banner away. Tapping the
+  banner opens that terminal. It needs three things only you can make in
+  your Apple developer account: an APNs key, your Team ID, and an App ID for
+  the phone app with push turned on. Phone Access → Push to iPhone on the
+  Mac lists them, with where to get each, and shows the pushes it held back
+  until then.
