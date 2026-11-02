@@ -9,14 +9,14 @@ extension CanvasController {
     /// worktrees, then opens the race (`openRace`).
     func showRaceSheet() {
         guard let window else { return }
-        let sheet = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
         var plan = RacePlan()
         plan.folder = raceFolder
+        weak var shown: NSWindow?
         let host = NSHostingController(rootView: RaceSheet(
             plan: plan,
-            dismiss: { [weak window, weak sheet] in
-                guard let sheet else { return }
-                window?.endSheet(sheet)
+            dismiss: { [weak window] in
+                guard let shown else { return }
+                window?.endSheet(shown)
             },
             start: { [weak self] plan in
                 let made = await Task.detached(priority: .userInitiated) { RaceLaunch.makeWorktrees(plan) }.value
@@ -28,8 +28,8 @@ extension CanvasController {
                     return failure.message
                 }
             }))
-        host.sizingOptions = [.preferredContentSize]
-        sheet.contentViewController = host
+        let sheet = NSWindow(contentViewController: host)
+        shown = sheet
         window.beginSheet(sheet)
     }
 }
