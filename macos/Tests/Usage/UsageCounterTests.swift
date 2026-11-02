@@ -132,7 +132,7 @@ struct UsageCounterTests {
             LosttyRun(at: since - 60, source: .branchSummary, tokens: ["claude-haiku-5-5": TokenCounts(input: 99)]),
         ]
         let uses = UsageCounter.uses(of: runs, since: since)
-        #expect(uses == [WeightedUse(at: now - 60, part: .lostty, weight: 3)])
+        #expect(uses == [WeightedUse(at: now - 60, part: .lostty, weight: 3, source: .observer)])
     }
 }
 #endif

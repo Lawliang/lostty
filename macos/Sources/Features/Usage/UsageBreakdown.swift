@@ -7,6 +7,8 @@ import Foundation
 struct UsageBreakdown: Equatable {
     var claudeCode: Double
     var lostty: Double
+    /// Lostty's points by what its runs were for.
+    var losttyBySource: [LosttyRunSource: Double] = [:]
 
     static let session: TimeInterval = 5 * 3600
     static let week: TimeInterval = 7 * 24 * 3600
@@ -23,15 +25,18 @@ struct UsageBreakdown: Equatable {
         let start = (limit.resetsAt ?? now) - length
         var code = 0.0
         var lostty = 0.0
+        var bySource: [LosttyRunSource: Double] = [:]
         for use in uses where use.at >= start && use.at <= now {
             switch use.part {
             case .claudeCode: code += use.weight
             case .lostty: lostty += use.weight
             }
+            if let source = use.source { bySource[source, default: 0] += use.weight }
         }
         let total = code + lostty
         guard total > 0 else { return nil }
-        return UsageBreakdown(claudeCode: percent * code / total, lostty: percent * lostty / total)
+        return UsageBreakdown(claudeCode: percent * code / total, lostty: percent * lostty / total,
+                              losttyBySource: bySource.mapValues { percent * $0 / total })
     }
 
     /// "Claude Code ≈ 41 · Lostty ≈ 1": whole points that add up to the
@@ -43,7 +48,8 @@ struct UsageBreakdown: Equatable {
         func part(_ name: String, _ points: Double, _ whole: Int) -> String {
             points > 0 && points < 0.5 ? "\(name) <1" : "\(name) ≈ \(whole)"
         }
-        return part("Claude Code", claudeCode, code) + " · " + part("Lostty", self.lostty, lostty)
+        let text = part("Claude Code", claudeCode, code) + " · " + part("Lostty", self.lostty, lostty)
+        return OrcaUsage.detail(losttyBySource).map { text + " (\($0))" } ?? text
     }
 }
 #endif

@@ -106,10 +106,13 @@ final class RecapTitles {
 
     /// Haiku (or Codex) names the recap's work. Apple's on-device model
     /// answers with chatter and lists, so it makes none.
-    nonisolated static func title(_ recap: String, kind: SummarizerKind) async -> String? {
+    nonisolated static func title(
+        _ recap: String, kind: SummarizerKind, ledger: UsageLedger = OrcaUsage.ledger
+    ) async -> String? {
         switch kind {
         case .claude, .codex:
-            guard case .success(let answer) = await Summarizer.run(kind, prompt: prompt(recap), handle: RunHandle()) else {
+            guard case .success(let answer) = await Summarizer.run(
+                kind, prompt: prompt(recap), handle: RunHandle(), ledger: ledger, source: .recapTitle) else {
                 return nil
             }
             return clean(answer)

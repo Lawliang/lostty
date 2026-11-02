@@ -11,6 +11,8 @@ struct WeightedUse: Equatable, Sendable {
     var at: Date
     var part: UsagePart
     var weight: Double
+    /// What a Lostty run was for.
+    var source: LosttyRunSource?
 }
 
 /// Counts the replies in Lostty panes' Claude conversation files and their
@@ -77,7 +79,8 @@ actor UsageCounter {
     static func uses(of runs: [LosttyRun], since: Date) -> [WeightedUse] {
         runs.filter { $0.at >= since }.map { run in
             WeightedUse(at: run.at, part: .lostty,
-                        weight: run.tokens.reduce(0) { $0 + UsageWeights.weight($1.value, model: $1.key) })
+                        weight: run.tokens.reduce(0) { $0 + UsageWeights.weight($1.value, model: $1.key) },
+                        source: run.source)
         }
     }
 
