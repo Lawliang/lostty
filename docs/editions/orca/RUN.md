@@ -88,3 +88,7 @@ Round 3: integrate, full suites, ReleaseLocal build, README, reply.
 | When | What | Predicate moved? |
 | --- | --- | --- |
 | start | `edition/orca` from main `a112f204d`; grill answered | setup |
+| round 1 | 5 agents launched: orca/state, orca/harness, orca/launch, orca/layers, orca/phone | running |
+| harness | merged: safe typist, news queue + manager wake, `+ticket show`, Next: replies, refusals told back; 167 tests pass in its worktree. Hook for silent stop: `orcaTellManager`, `OrcaHarness` ticket lookup | 1 of 5 |
+
+Resume note: if this chat is compacted, round 1 agents report back by notification. Next: review each branch's diff, merge into edition/orca as merge commits in this worktree, run its targeted suites, then launch round 2 (attention, board, race, review) with the consumer contracts from the round 1 reports.
