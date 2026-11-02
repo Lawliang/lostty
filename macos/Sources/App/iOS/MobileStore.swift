@@ -414,6 +414,7 @@ final class MobileStore: ObservableObject {
                 }
                 heartbeat.cancel()
                 await connection.close()
+                if !Task.isCancelled { OrcaPhone.watchDropped() }
                 policy.watchEnded(deliveredChange: delivered)
             } catch {
                 loading = false

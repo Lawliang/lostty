@@ -18,6 +18,7 @@ struct NotificationSettingsScreen: View {
                             delivery: Binding(get: { store.noteSettings[kind] }, set: { store.setDelivery($0, for: kind) }))
                     }
                 }
+                PushStatusCard()
             }
             .padding(LosttyTheme.margin)
         }
@@ -39,8 +40,8 @@ private struct NoteKindRow: View {
             }
             Spacer(minLength: 8)
             Picker(kind.settingsTitle, selection: $delivery) {
-                // Push comes with stage 2; until then it isn't offered.
-                ForEach(NoteDelivery.allCases.filter { $0 != .push }, id: \.self) { option in
+                // Orca edition: push is offered once this phone has it on.
+                ForEach(NoteDelivery.allCases.filter { $0 != .push || PushRouter.shared.state == .on }, id: \.self) { option in
                     Text(option.title).tag(option)
                 }
             }
