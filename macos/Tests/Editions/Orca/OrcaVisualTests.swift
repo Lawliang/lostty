@@ -141,7 +141,7 @@ struct OrcaGuideTests {
     }
 }
 
-struct OrcaLaunchTests {
+struct OrcaReviewLaunchTests {
     @MainActor
     @Test func aNewClaudeReadsItsWholeFirstMessageFromItsFile() {
         #expect(OrcaLaunch.command(prompt: "/Users/me/Library/Application Support/x.md")

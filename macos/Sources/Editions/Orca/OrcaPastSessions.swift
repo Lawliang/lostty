@@ -33,7 +33,9 @@ enum OrcaPastSessions {
                 at: URL(fileURLWithPath: root).appendingPathComponent(name), includingPropertiesForKeys: Array(keys))) ?? []
         }
         let dated = files.compactMap { url -> (URL, Date)? in
-            guard url.pathExtension == "jsonl", let values = try? url.resourceValues(forKeys: keys),
+            // Its id is typed into a shell: only Claude's own UUID names.
+            guard url.pathExtension == "jsonl", UUID(uuidString: url.deletingPathExtension().lastPathComponent) != nil,
+                  let values = try? url.resourceValues(forKeys: keys),
                   values.isRegularFile == true else { return nil }
             return (url, values.contentModificationDate ?? .distantPast)
         }.sorted { $0.1 > $1.1 }
@@ -97,8 +99,8 @@ extension CanvasController {
         let members = model.members(of: id)
         let beside = cards.first { members.contains($0.id) }
         let center = model.zone(id).map { CGPoint(x: $0.frame.midX, y: $0.frame.midY) }
-        guard let made = OrcaLaunch.open(
-            "claude --resume \(Ghostty.Shell.quote(session.id))", in: folder, beside: beside,
+        guard let command = ResumeFlags.shared.resumeCommand(PaneConversation(agent: HookAgent.claude.rawValue, id: session.id)),
+              let made = OrcaLaunch.open(command, in: folder, beside: beside,
             at: beside == nil ? center : nil, canvas: self) else { return }
         if let card = cards.first(where: { $0.surfaceTree.contains { $0.id == made } }) { zoom(to: card) }
     }

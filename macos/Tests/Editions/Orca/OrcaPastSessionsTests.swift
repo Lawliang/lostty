@@ -6,6 +6,7 @@ import Testing
 struct OrcaPastSessionsTests {
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent("orca-sessions-\(UUID().uuidString)")
     private let folder = "/Users/me/code/my_app.web"
+    private let old = UUID().uuidString, new = UUID().uuidString, empty = UUID().uuidString
 
     private func transcript(_ id: String, _ lines: [String], age: TimeInterval) throws {
         let dir = root.appendingPathComponent(OrcaPastSessions.projectFolder(folder))
@@ -24,18 +25,20 @@ struct OrcaPastSessionsTests {
     }
 
     @Test func sessionsComeNewestFirstNamedByTheirFirstPrompt() throws {
-        try transcript("old", [prompt("Fix the login bug"), prompt("and the test")], age: 7200)
-        try transcript("new", [#"{"type":"user","isMeta":true,"message":{"content":"<command-name>/clear</command-name>"}}"#,
+        try transcript(old, [prompt("Fix the login bug"), prompt("and the test")], age: 7200)
+        try transcript(new, [#"{"type":"user","isMeta":true,"message":{"content":"<command-name>/clear</command-name>"}}"#,
                                prompt("Add dark mode")], age: 60)
-        try transcript("empty", [#"{"type":"summary","summary":"x"}"#], age: 10)
+        try transcript(empty, [#"{"type":"summary","summary":"x"}"#], age: 10)
         let sessions = OrcaPastSessions.list(in: folder, roots: [root.path])
-        #expect(sessions.map(\.id) == ["new", "old"])
+        #expect(sessions.map(\.id) == [new, old])
         #expect(sessions.map(\.firstPrompt) == ["Add dark mode", "Fix the login bug"])
     }
 
     @Test func theMenuListsOnlySoMany() throws {
-        for number in 0..<5 { try transcript("s\(number)", [prompt("task \(number)")], age: TimeInterval(number * 10)) }
-        #expect(OrcaPastSessions.list(in: folder, roots: [root.path], limit: 3).map(\.id) == ["s0", "s1", "s2"])
+        let ids = (0..<5).map { _ in UUID().uuidString }
+        for (number, id) in ids.enumerated() { try transcript(id, [prompt("task \(number)")], age: TimeInterval(number * 10)) }
+        try transcript("not-a-uuid", [prompt("newest")], age: 0)
+        #expect(OrcaPastSessions.list(in: folder, roots: [root.path], limit: 3).map(\.id) == Array(ids.prefix(3)))
     }
 
     @Test func aFolderWithNoSessionsListsNone() {
