@@ -185,8 +185,9 @@ enum OrcaConflicts {
         return dir == root || dir.hasPrefix(root + "/")
     }
 
-    /// Types the prompt into the first pane in `worktree` whose Claude is
-    /// idle with an empty input box, as tickets are typed.
+    /// Starts typing the prompt into the first pane in `worktree` whose
+    /// Claude is idle with an empty input box, through OrcaTypist as
+    /// tickets are typed.
     @MainActor
     static func deliver(_ pause: GitPause, worktree: String, sessions: [BranchSession]) -> Delivery {
         let panes = sessions.compactMap { session -> (UUID, String)? in
@@ -197,11 +198,9 @@ enum OrcaConflicts {
         let pid = ProcessInfo.processInfo.processIdentifier
         let tmux = TmuxClient(timeout: 0.5).sessions()
         for (id, title) in panes {
-            guard ClaudeRuntime.shared.phase(id).isOff,
-                  let view = (NSApp.delegate as? AppDelegate)?.findSurface(forUUID: id),
-                  TicketDelivery.input(in: TicketDelivery.screen(
-                    of: view, session: TmuxOwnership.showing(id, ownedBy: pid, in: tmux).first?.id)) == .empty,
-                  TicketDelivery.type(prompt(pause, worktree: worktree), into: view) else { continue }
+            guard let view = (NSApp.delegate as? AppDelegate)?.findSurface(forUUID: id) else { continue }
+            let pane = OrcaSurfacePane(view, session: TmuxOwnership.showing(id, ownedBy: pid, in: tmux).first?.id)
+            guard OrcaTypist.shared.start(prompt(pause, worktree: worktree), into: pane) != nil else { continue }
             return .typed(into: title)
         }
         return .busy
