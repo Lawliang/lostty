@@ -67,7 +67,7 @@ public struct PushMoment: Sendable {
 public enum PushOut: Equatable, Sendable {
     case alert(PushAlert)
     /// Take this note's banner off the phone's lock screen: it was read
-    /// somewhere else.
+    /// or deleted somewhere else.
     case dismiss(UUID)
 }
 
@@ -105,7 +105,10 @@ public struct PushLedger: Codable, Equatable, Sendable {
                 body: PushAlert.clip(note.body, to: PushAlert.bodyLimit))))
         }
         let kept = Set(waiting.map(\.id))
-        sent = sent.filter { kept.contains($0.key) }
+        for id in sent.keys.filter({ !kept.contains($0) }).sorted(by: { $0.uuidString < $1.uuidString }) {
+            sent[id] = nil
+            out.append(.dismiss(id))
+        }
         return out
     }
 

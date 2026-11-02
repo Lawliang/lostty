@@ -90,9 +90,9 @@ struct PushPolicyTests {
     @Test func aNewEpisodeInsideTheCooldownWaitsForIt() {
         var ledger = PushLedger()
         let settings = PushSettings(cooldownSeconds: 60)
-        _ = ledger.review(log([session()]), delivery: .push, settings: settings, at: moment())
-        // Answered, then waiting again 20 s later: a new episode.
         var notes = log([session()])
+        _ = ledger.review(notes, delivery: .push, settings: settings, at: moment())
+        // Answered, then waiting again 20 s later: a new episode.
         notes.sync(sessions: [], now: now.addingTimeInterval(10))
         notes.sync(sessions: [session()], now: now.addingTimeInterval(20))
         let cooling = ledger.review(notes, delivery: .push, settings: settings, at: moment(after: 20))
@@ -125,6 +125,16 @@ struct PushPolicyTests {
         var quiet = PushLedger()
         let neverSent = quiet.review(notes, delivery: .push, settings: PushSettings(), at: moment(idle: 1))
         #expect(neverSent.isEmpty)
+    }
+
+    @Test func aNoteDeletedElsewhereTakesItsBannerAwayToo() {
+        var ledger = PushLedger()
+        var notes = log([session()])
+        _ = ledger.review(notes, delivery: .push, settings: PushSettings(), at: moment())
+        let id = notes.notes[0].id
+        notes.apply(.delete([id]), now: now)
+        let deleted = ledger.review(notes, delivery: .push, settings: PushSettings(), at: moment(after: 1))
+        #expect(deleted == [.dismiss(id)])
     }
 
     @Test func titleAndBodyAreSquashedAndClipped() {
