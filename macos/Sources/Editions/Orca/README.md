@@ -80,6 +80,19 @@ Claude's PermissionRequest (prints nothing, so it never answers for you),
 StopFailure and PostCompact; Codex's SessionStart, PreToolUse and
 Interrupt. Codex asks you to trust its new hooks once.
 
+### Seeing what needs you
+
+- **See what needs you.** Each card shows a small dot, and zone labels count
+  their agents: "2 need you · 3 working".
+- **Jump in order.** Jump goes to permission requests first, then failures,
+  then the longest wait, and its button shows how many.
+- **Fewer, clearer pings.** Notices say "needs permission", "finished" or
+  "failed". You get none for a stop you caused, and ticket agents ping only
+  for review or blocked.
+- **Banners when you're away.** When Lostty isn't the front app, a macOS
+  banner tells you, and clicking it opens the card. Choose Off, Needs You
+  Only or All in the menu bar menu.
+
 ### On the phone
 
 - **Needs You or Done.** A terminal waiting on you now says why: "Needs your
