@@ -146,7 +146,7 @@ enum LosttyRestart {
         }
         ClaudeRuntime.shared.restore(Dictionary(uniqueKeysWithValues: handoff.claude.compactMap { key, carry in
             UUID(uuidString: key).map { ($0, carry) }
-        }))
+        }), at: handoff.at)
         TurnObserver.shared.restore(LosttyRestart.restoredTranscripts(handoff.transcripts, observes: LosttyChannel.current.observesTurns))
         // Before StayAwakeStore.start(), which would otherwise restore the
         // power settings it left applied.

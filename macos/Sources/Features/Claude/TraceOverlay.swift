@@ -10,6 +10,7 @@ struct ClaudeTraceLayer: View, Equatable {
     @StateObject private var claude: PaneClaude
     @ObservedObject private var skins = SkinsRuntime.shared.manager
     @AppStorage(TraceStyle.defaultsKey, store: .ghostty) private var style = TraceStyle.initial
+    @ObservedObject private var staleness = AgentStaleness.shared
     /// The canvas's zoom on a card, 1 in a window.
     @State private var zoom: CGFloat = 1
     /// The head's motion, kept across frames: the Window Light's and its
@@ -43,6 +44,8 @@ struct ClaudeTraceLayer: View, Equatable {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Orca edition: a light nobody vouched for lately dims.
+        .opacity(staleness.quiet[surfaceID] == nil ? 1 : 0.35)
         .background(CanvasZoomProbe(zoom: $zoom))
         .allowsHitTesting(false)
     }

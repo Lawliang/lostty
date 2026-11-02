@@ -56,6 +56,7 @@ final class ClaudeWorkingLineWatch {
                   session.claude != nil else { continue }
             showing[id] = session.spinner != nil
         }
+        for (id, shows) in showing where shows { runtime.confirmWorking(id) }
         for id in check.check(racing: racing, showing: showing, now: Date()) {
             runtime.workingLineGone(id)
         }
