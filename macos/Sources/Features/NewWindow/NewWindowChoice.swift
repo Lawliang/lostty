@@ -52,7 +52,9 @@ enum NewWindowChoice {
             if let folder {
                 let surface = restart(controller, in: folder, config: config)
                 // A new worktree is for new work: Claude starts in it.
-                if worktree, let surface { SessionRestore.type("claude", into: surface.id) }
+                if worktree, let surface, let line = RepoSetup.firstLine(in: folder, command: "claude") {
+                    SessionRestore.type(line, into: surface.id)
+                }
             } else if let surface = controller.focusedSurface {
                 Ghostty.moveFocus(to: surface)
             }
