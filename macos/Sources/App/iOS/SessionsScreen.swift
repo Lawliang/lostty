@@ -112,6 +112,7 @@ struct SessionsScreen: View {
                 Task { await store.kill(session) }
             }
             .sensoryFeedback(.impact(weight: .medium), trigger: editing) { _, now in now }
+            .modifier(OpenFromPush(open: openTerminal))
             // Nothing left to edit.
             .onChange(of: store.sessions.isEmpty) { _, empty in if empty { editing = false } }
             .onAppear {

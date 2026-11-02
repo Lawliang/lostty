@@ -465,6 +465,7 @@ class AppDelegate: NSObject,
             // Lostty Mobile: terminals the phone asks for, opened here.
             NewTerminalRequests.shared.start(ghostty)
             // Lostty Mobile: the phone's notifications (🔔).
+            NotesKeeper.shared.onSave = { OrcaPushKeeper.shared.notesChanged($0, phones: $1) }
             NotesKeeper.shared.start()
         }
 

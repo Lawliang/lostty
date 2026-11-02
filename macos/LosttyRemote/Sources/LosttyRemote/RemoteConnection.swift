@@ -51,9 +51,14 @@ public final class RemoteConnection: @unchecked Sendable {
                 authenticationMethod: .custom(KeyAuth(user: host.user, key: key)),
                 hostKeyValidator: .custom(PinnedHostKeys(host: host.host, port: host.port, knownHosts: knownHosts)),
                 reconnect: .never)
+            onAttempt?(ConnectionEvent(date: Date(), kind: .connected, host: host.host))
             return RemoteConnection(client: client, host: host)
         } catch {
-            throw RemoteError.mapConnectError(error)
+            let mapped = RemoteError.mapConnectError(error)
+            onAttempt?(ConnectionEvent(
+                date: Date(), kind: .failed, host: host.host,
+                detail: (mapped as? RemoteError)?.message ?? mapped.localizedDescription))
+            throw mapped
         }
     }
 

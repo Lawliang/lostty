@@ -101,6 +101,7 @@ struct SavedPromptsScreen: View {
 struct OrcaSettingsRows: View {
     var body: some View {
         OrcaLinkRow(title: "Saved Prompts") { SavedPromptsScreen() }
+        OrcaLinkRow(title: "Connection Log") { ConnectionLogScreen() }
     }
 }
 
