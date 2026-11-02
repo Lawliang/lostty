@@ -56,6 +56,7 @@ struct SettingsScreen: View {
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 10) {
                 if store.settings.paired { NotificationsRow() }
+                OrcaSettingsRows()
                 TerminalFontRow()
                 TerminalTextSizeRow()
             }

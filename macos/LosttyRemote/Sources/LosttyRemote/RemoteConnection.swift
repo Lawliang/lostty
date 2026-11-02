@@ -35,7 +35,7 @@ public protocol RemoteTerminal: AnyObject, Sendable {
 
 @available(macOS 15, *)
 public final class RemoteConnection: @unchecked Sendable {
-    private let client: SSHClient
+    let client: SSHClient
     private let host: RemoteHost
 
     private init(client: SSHClient, host: RemoteHost) {

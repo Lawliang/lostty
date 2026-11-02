@@ -181,6 +181,7 @@ struct SessionsScreen: View {
                     }
                     ForEach(active.filter { shown == nil || states[$0.id] == shown }, id: \.id) { session in
                         row(session, now: context.date)
+                        if session.waitReason != nil && !editing { QuickReplyBar(session: session) }
                     }
                 }
                 if !inactive.isEmpty {
