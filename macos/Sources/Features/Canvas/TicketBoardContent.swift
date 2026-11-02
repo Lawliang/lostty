@@ -309,6 +309,7 @@ private struct TicketRow: View {
                     .frame(maxWidth: 120, alignment: .trailing)
                     .help("\(agent) is working on it")
             }
+            OrcaTicketBadges(board: board, ticket: ticket)
             TicketRowActions(board: board, ticket: ticket)
             TicketPriorityIcon(priority: ticket.priority)
                 .help("\(ticket.priority.title) priority")
@@ -561,6 +562,7 @@ private struct TicketInspectorBody: View {
                     Text(ticket.kind.title)
                 }
                 assigneeRow
+                OrcaRepeatRow(board: board, ticket: ticket)
             }
             .padding(.horizontal, -6)
 

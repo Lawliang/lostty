@@ -32,8 +32,8 @@ extension CanvasController {
     /// at the boundary. Anything else, or a report that doesn't parse, is
     /// ignored.
     static func userVarChanged(_ pane: UUID, name: String, value: String) {
-        guard name == TicketReport.userVar, let report = TicketReport(json: value) else { return }
-        shared?.ticketReported(report, from: pane)
+        guard name == TicketReport.userVar else { return }
+        shared?.orcaReported(json: value, from: pane)
     }
 
     /// Applied when the pane's role may make it (`TicketQueue.applying`);
@@ -117,7 +117,7 @@ extension CanvasController {
         for domain in model.zones {
             guard let parent = domain.parent, let project = model.zone(parent),
                   let ticket = TicketQueue.next(
-                    in: domain.id, of: next, autoStart: project.autoStart == true, startedByHand: startedByHand),
+                    in: domain.id, of: orcaReleased(next), autoStart: project.autoStart == true, startedByHand: startedByHand),
                   let key = ticket.key else { continue }
             let agent = panes.first { pane in
                 membership.panes.zones[pane.id] == domain.id && pane.id != project.manager

@@ -40,6 +40,8 @@ struct LosttyNotification: Identifiable {
         case keptInside(pane: UUID)
         /// A closed terminal's worktree stayed: it has work not in main.
         case keptWorktree(branch: String)
+        /// A ticket's agent stopped without reporting (Orca edition).
+        case silentStop(pane: UUID)
 
         /// Bubbles in the same slot replace each other (a connect result
         /// takes the place of its agent's "not connected" bubble).
@@ -51,6 +53,7 @@ struct LosttyNotification: Identifiable {
             case .zone(let card): "zone-\(card.uuidString)"
             case .keptInside(let pane): "kept-inside-\(pane.uuidString)"
             case .keptWorktree(let branch): "kept-worktree-\(branch)"
+            case .silentStop(let pane): "silent-stop-\(pane.uuidString)"
             }
         }
     }

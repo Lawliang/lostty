@@ -56,6 +56,7 @@ struct TicketBoardSettings: View {
             } else {
                 note("Put this panel in a project zone to start its tickets automatically and pick a manager.")
             }
+            OrcaScheduledTicketsSwitch()
         }
         .padding(16)
         .frame(width: 300)
