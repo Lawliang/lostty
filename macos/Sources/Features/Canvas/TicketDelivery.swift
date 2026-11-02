@@ -70,7 +70,7 @@ enum TicketDelivery {
     /// `screen`'s lines, trimmed, without escapes: all their text, and
     /// only the text not drawn faint (SGR 2 until 22 or a reset). Style
     /// carries over from one line to the next, as tmux writes it.
-    private static func lines(of screen: String) -> [(text: String, bright: String)] {
+    static func lines(of screen: String) -> [(text: String, bright: String)] {
         var lines: [(text: String, bright: String)] = [("", "")]
         var faint = false
         var rest = Substring(screen)
@@ -111,7 +111,7 @@ enum TicketDelivery {
         return faint
     }
 
-    private static func isRule(_ line: String) -> Bool {
+    static func isRule(_ line: String) -> Bool {
         line.count >= 10 && line.allSatisfy { $0 == "─" }
     }
 
