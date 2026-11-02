@@ -41,6 +41,8 @@ public struct RemoteSession: Equatable, Sendable {
     public var skin: SessionSkin?
     /// Its Claude's context window (`@lostty_context`), while Claude runs there.
     public var context: SessionContext?
+    /// Why its Claude waits (`@lostty_wait`), when the Mac says.
+    public var wait: WaitReason?
     /// The folder of the git repo `path` is in (the main checkout's, for a
     /// linked worktree); nil outside git or when the listing didn't say.
     public var repo: String?
@@ -51,7 +53,7 @@ public struct RemoteSession: Equatable, Sendable {
         id: String, name: String, surface: String?, owner: Int32?, label: String? = nil,
         claude: ClaudeActivity? = nil, action: String? = nil, spinner: ClaudeSpinner? = nil, title: String = "",
         path: String = "", command: String = "", activity: Date? = nil, skin: SessionSkin? = nil,
-        context: SessionContext? = nil, repo: String? = nil, branch: String? = nil
+        context: SessionContext? = nil, repo: String? = nil, branch: String? = nil, wait: WaitReason? = nil
     ) {
         self.id = id
         self.name = name
@@ -69,6 +71,7 @@ public struct RemoteSession: Equatable, Sendable {
         self.context = context
         self.repo = repo
         self.branch = branch
+        self.wait = wait
     }
 }
 
@@ -94,9 +97,12 @@ public enum TmuxRemote {
     public static let actionOption = "@lostty_action"
     /// Its Claude's context window (`SessionContext.encoded`), written by the Mac.
     public static let contextOption = "@lostty_context"
+    /// Why its Claude waits (`WaitReason`), written by the Mac.
+    public static let waitOption = "@lostty_wait"
 
     /// id, name, Mac pane, Mac Lostty pid, label, Claude state, last use,
-    /// command, folder, skin, Claude's action, Claude's context, title — tab
+    /// command, folder, skin, Claude's action, Claude's context, why it
+    /// waits, title — tab
     /// separated. The
     /// title goes last: any program sets it, so a tab inside it stays
     /// inside it. The Mac writes the action without tabs.
@@ -104,7 +110,7 @@ public enum TmuxRemote {
         "#{session_id}", "#{session_name}", "#{@lostty_surface}", "#{@lostty_owner}",
         "#{\(labelOption)}", "#{\(claudeOption)}", "#{session_activity}",
         "#{pane_current_command}", "#{pane_current_path}", "#{\(skinOption)}", "#{\(actionOption)}",
-        "#{\(contextOption)}", "#{pane_title}",
+        "#{\(contextOption)}", "#{\(waitOption)}", "#{pane_title}",
     ].joined(separator: "\t")
 
     /// The wait-for channel tmux hooks, the Mac and the phone signal when
@@ -286,8 +292,8 @@ public enum TmuxRemote {
     }
 
     private static func parseLine(_ line: Substring) -> RemoteSession? {
-        let f = line.split(separator: "\t", maxSplits: 12, omittingEmptySubsequences: false).map(String.init)
-        guard f.count == 13, isSessionID(f[0]) else { return nil }
+        let f = line.split(separator: "\t", maxSplits: 13, omittingEmptySubsequences: false).map(String.init)
+        guard f.count == 14, isSessionID(f[0]) else { return nil }
         return RemoteSession(
             id: f[0],
             name: f[1],
@@ -296,12 +302,13 @@ public enum TmuxRemote {
             label: f[4].isEmpty ? nil : f[4],
             claude: ClaudeActivity(rawValue: f[5]),
             action: f[10].isEmpty ? nil : f[10],
-            title: f[12],
+            title: f[13],
             path: f[8],
             command: f[7],
             activity: TimeInterval(f[6]).map { Date(timeIntervalSince1970: $0) },
             skin: SessionSkin(encoded: f[9]),
-            context: SessionContext(encoded: f[11]))
+            context: SessionContext(encoded: f[11]),
+            wait: f[12].isEmpty ? nil : WaitReason(tag: f[12]))
     }
 
     public static func shellQuote(_ s: String) -> String {
