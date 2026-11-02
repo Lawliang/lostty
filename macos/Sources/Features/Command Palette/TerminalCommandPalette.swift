@@ -164,11 +164,14 @@ struct TerminalCommandPaletteView: View {
                     nil
                 }
 
+                // Orca: what its agent needs, and its zone.
+                let attention = CanvasAttention.shared.byPane[surface.id]
                 return CommandOption(
                     title: "Focus: \(displayTitle)",
-                    subtitle: subtitle,
+                    subtitle: AttentionPaletteRow.subtitle(
+                        attention: attention, zone: CanvasController.shared?.zoneTitle(ofPane: surface.id), folder: subtitle),
                     leadingIcon: "rectangle.on.rectangle",
-                    leadingColor: displayColor?.displayColor.map { Color($0) },
+                    leadingColor: attention.map { Color(nsColor: $0.color) } ?? displayColor?.displayColor.map { Color($0) },
                     sortKey: AnySortKey(ObjectIdentifier(surface))
                 ) {
                     NotificationCenter.default.post(

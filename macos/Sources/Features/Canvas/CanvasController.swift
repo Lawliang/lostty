@@ -741,6 +741,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         let now = model.paneZones(cards.map { ($0.id, $0.surfaceTree.map(\.id)) })
         let before = membership
         membership = (now, model)
+        CanvasAttention.shared.canvasChanged(now, model: model)
 
         for pane in zoneFiles.keys where now.zones[pane] == nil {
             zoneStore.removeZone(pane)

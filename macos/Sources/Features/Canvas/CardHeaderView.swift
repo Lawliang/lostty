@@ -14,6 +14,8 @@ final class CardHeaderView: NSView {
     private let content: PassthroughHostingView<CardHeaderContent>
     let buttons: CardWindowButtons
     private let rename: CardRenameButton
+    /// Orca: what the card's agents need.
+    private let dot: OrcaCardDot
     /// The Mockup window style's line along the bottom.
     private let hairline = NSView()
     /// Where a drag started, and where the cards it moves were then.
@@ -24,6 +26,7 @@ final class CardHeaderView: NSView {
         self.canvas = canvas
         let rename = CardRenameButton { [weak card] in card?.promptTabTitle() }
         self.rename = rename
+        dot = OrcaCardDot(card: card)
         content = PassthroughHostingView(rootView: CardHeaderContent(card: card) { rename.frame = $0 })
         buttons = CardWindowButtons { [weak card, weak canvas] button in
             guard let card, let canvas else { return }
@@ -40,6 +43,7 @@ final class CardHeaderView: NSView {
         addSubview(buttons)
         addSubview(rename)
         addSubview(hairline)
+        addSubview(dot)
     }
 
     @available(*, unavailable)
@@ -63,6 +67,7 @@ final class CardHeaderView: NSView {
         let size = buttons.intrinsicContentSize
         buttons.frame = NSRect(
             x: CardWindowButtons.inset, y: (bounds.height - size.height) / 2, width: size.width, height: size.height)
+        dot.frame = OrcaCardDot.frame(in: bounds, buttonsEnd: buttons.frame.maxX, zoom: enclosingScrollView?.magnification ?? 1)
     }
 
     override func mouseDown(with event: NSEvent) {

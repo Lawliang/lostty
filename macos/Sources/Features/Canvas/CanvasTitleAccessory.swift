@@ -11,6 +11,7 @@ struct CanvasTitleAccessory: View {
         HStack(spacing: 8) {
             Button(action: jump) {
                 Image(systemName: "arrow.down.forward.circle")
+                    .overlay(alignment: .topTrailing) { OrcaJumpCount() }
             }
             .buttonStyle(.borderless)
             .help("Jump to What Needs You (⌃⌘J)")

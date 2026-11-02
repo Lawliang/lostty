@@ -1137,6 +1137,8 @@ class AppDelegate: NSObject,
         didReceive: UNNotificationResponse,
         withCompletionHandler: @escaping () -> Void
     ) {
+        // Orca: an agent's banner zooms to its card.
+        if OrcaBanner.handle(didReceive) { return withCompletionHandler() }
         guard AgentCoordination.isOn else {
             ghostty.handleUserNotification(response: didReceive)
             withCompletionHandler()
