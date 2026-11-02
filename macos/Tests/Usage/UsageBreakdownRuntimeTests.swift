@@ -30,7 +30,8 @@ struct UsageBreakdownRuntimeTests {
         let ledger = UsageLedger(url: dir.appendingPathComponent("ledger.json"))
         ledger.reported(file.path, at: clock.now, locate: { TranscriptLocation(url: URL(fileURLWithPath: $0), agent: .claude) })
         ledger.record(["claude-haiku-5-5": TokenCounts(input: 400)], source: .observer, at: clock.now - 60)
-        return (UsageBreakdownRuntime(ledger: ledger, counter: UsageCounter(), now: { clock.now }), file)
+        let edition = UsageLedger(url: dir.appendingPathComponent("edition-ledger.json"))
+        return (UsageBreakdownRuntime(ledger: ledger, editionLedger: edition, counter: UsageCounter(), now: { clock.now }), file)
     }
 
     func usage(_ clock: Clock, session: Double = 42, week: Double = 17) -> ClaudeUsageRuntime {

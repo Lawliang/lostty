@@ -98,12 +98,13 @@ enum Summarizer {
     /// The model's answer to `prompt`. `handle` cancels a CLI run; cancel
     /// the calling task for Apple's.
     static func run(
-        _ kind: SummarizerKind, prompt: String, handle: RunHandle, ledger: UsageLedger = .shared
+        _ kind: SummarizerKind, prompt: String, handle: RunHandle, ledger: UsageLedger = .shared,
+        source: LosttyRunSource = .observer
     ) async -> Result<String, SummaryError> {
         switch kind {
         case .claude(let path):
             return await Task.detached(priority: .utility) {
-                Summarizer.runClaude(path, prompt: prompt, handle: handle, ledger: ledger)
+                Summarizer.runClaude(path, prompt: prompt, handle: handle, ledger: ledger, source: source)
             }.value
         case .codex(let path):
             return await Task.detached(priority: .utility) { Summarizer.runCodex(path, prompt: prompt, handle: handle) }.value
@@ -115,12 +116,12 @@ enum Summarizer {
     }
 
     private static func runClaude(
-        _ path: String, prompt: String, handle: RunHandle, ledger: UsageLedger
+        _ path: String, prompt: String, handle: RunHandle, ledger: UsageLedger, source: LosttyRunSource
     ) -> Result<String, SummaryError> {
         let result = ProcessRunner.run(
             path, ClaudeCLI.arguments, cwd: NSTemporaryDirectory(), environment: environment(for: path),
             inheritEnvironment: false, stdin: prompt, timeout: ClaudeCLI.timeout, onStart: handle.started)
-        if let tokens = ClaudeCLI.usage(result) { ledger.record(tokens, source: .observer) }
+        if let tokens = ClaudeCLI.usage(result) { ledger.record(tokens, source: source) }
         return ClaudeCLI.interpret(result, cancelled: handle.isCancelled)
     }
 

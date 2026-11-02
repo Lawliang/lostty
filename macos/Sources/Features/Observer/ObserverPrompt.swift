@@ -67,6 +67,7 @@ enum ObserverPrompt {
         names, function names, commands, flags, commit hashes or code terms. Rewrite your notes freely to \
         stay short and current: merge, reword or drop bullets that no longer matter. Leave a list empty when \
         nothing fits it.
+        \(OrcaModelCalls.dataLine)
 
         Your notes so far:
         \(notes)

@@ -1,6 +1,6 @@
 ---
 name: lostty-open-terminal
-description: Use when work should go to a new, separate Claude session the owner can see, for example another project, a parallel task, or a handoff to a fresh session. Opens a visible Lostty window in a folder and starts Claude there with the directive as its first message. Use it instead of background subagents or detached tmux sessions for work the owner should be able to watch.
+description: Opens a visible Lostty window, or a card beside yours on the canvas, in a folder and starts Claude there with a directive as its first message. Use when work should go to a new, separate session the owner can see, such as "open a new terminal for this", "start a session in that project", "run this in parallel", "hand this off to a fresh session" or "give this to another agent". Use it instead of background subagents or detached tmux sessions for work the owner should be able to watch. Done when the script prints its window line; don't wait for the new session to finish. When Lostty asks whether this terminal can close, use lostty-close-check instead.
 ---
 
 # Open a Lostty terminal with a directive

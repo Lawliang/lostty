@@ -1,6 +1,6 @@
 ---
 name: lostty-close-check
-description: Lostty runs this when the owner closes terminals from the canvas and asks whether the work in them is done. Checks this session for unfinished work, then answers Lostty with `lostty +close-check done` (close the terminal) or `pending` (keep it open). Use only when Lostty asks.
+description: Answers Lostty's close check for this terminal. Looks here for unfinished work (uncommitted or unmerged changes, running tasks, open to-dos, unanswered questions) and replies `lostty +close-check done`, so Lostty closes the terminal, or `pending`, so it stays open. Use only when Lostty asks, which it does by typing "/lostty-close-check" or "Use the lostty-close-check skill." after the owner trashes cards on the canvas. Don't use it to decide on your own whether work is finished. To hand work to a new session the owner can watch, use lostty-open-terminal.
 allowed-tools: Bash(lostty +close-check done), Bash(lostty +close-check pending), Bash(git status:*), Bash(git log:*), Bash(git stash list:*)
 ---
 
