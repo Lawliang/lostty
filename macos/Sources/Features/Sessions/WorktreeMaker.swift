@@ -17,8 +17,9 @@ enum WorktreeMaker {
     /// The new worktree's folder, or why it couldn't be made. A new branch
     /// records the commit it starts from (`lostty-base`); a `placeholder`
     /// one (`wt-3`) is renamed after its feature by `+ticket working`, any
-    /// other keeps the name it was given.
-    static func make(branch: String, in folder: String, placeholder: Bool = false) -> Result<String, Failure> {
+    /// other keeps the name it was given. `base` pins where a new branch
+    /// starts (Orca's races start every entry from one commit).
+    static func make(branch: String, in folder: String, placeholder: Bool = false, base: String? = nil) -> Result<String, Failure> {
         guard BranchName.isValid(branch) else { return .failure(Failure(message: "\"\(branch)\" isn't a branch name git takes.")) }
         guard let top = output(["rev-parse", "--show-toplevel"], in: folder) else {
             return .failure(Failure(message: "\((folder as NSString).lastPathComponent) isn't a git repository."))
@@ -31,7 +32,7 @@ enum WorktreeMaker {
             return .failure(Failure(message: "There's already a worktree for \(branch)."))
         }
         let exists = git(["show-ref", "--verify", "--quiet", "refs/heads/\(branch)"], in: main)?.status == 0
-        let start = exists ? nil : fetchedBase(in: main)
+        let start = exists ? nil : base ?? fetchedBase(in: main)
         let add = start.map { ["worktree", "add", "--no-track", "-b", branch, path, $0] } ?? ["worktree", "add", path, branch]
         guard let result = git(add, in: main, timeout: 60) else {
             return .failure(Failure(message: "git took too long to make the worktree."))
