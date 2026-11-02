@@ -12,6 +12,8 @@ struct TerminalNotice: Identifiable, Equatable {
     var title: String
     var project: ProjectLabel?
     var recap: RequestRecap
+    /// Why the agent stopped: a finished turn or a failed one.
+    var wait: PaneWait = .finished
 }
 
 /// Temporary notifications: a pane's agent finished a request while the
@@ -52,6 +54,7 @@ final class TerminalNotices: ObservableObject {
     func requestEnded(pane: UUID, path: String, since: Date) {
         guard awaiting.contains(pane), let surface = (NSApp.delegate as? AppDelegate)?.findSurface(forUUID: pane) else { return }
         let title = Self.title(surface.title)
+        let wait = ClaudeRuntime.shared.waits[pane] ?? .finished
         let pwd = SkinsRuntime.shared.manager.panes[pane]?.pwd
         // Codex words its conversation another way.
         let conversation = TranscriptLocation.allowed(path).flatMap { $0.agent == .claude ? $0.url : nil }
@@ -61,7 +64,7 @@ final class TerminalNotices: ObservableObject {
                 if let conversation { recap = await RequestRecap.read(conversation, since: since) }
                 return (pwd.flatMap { ProjectLabel.read(pwd: $0) }, recap)
             }.value
-            post(TerminalNotice(pane: pane, title: title, project: project, recap: recap))
+            post(TerminalNotice(pane: pane, title: title, project: project, recap: recap, wait: wait))
         }
     }
 

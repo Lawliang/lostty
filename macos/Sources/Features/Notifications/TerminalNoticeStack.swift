@@ -89,7 +89,7 @@ private struct TerminalNoticeCard: View {
                             .fixedSize()
                     }
                     Spacer(minLength: 0)
-                    Text("Ready")
+                    Text(item.wait.noticeLabel)
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(colors.secondary)
                         .fixedSize()

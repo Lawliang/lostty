@@ -71,7 +71,7 @@ struct ClaudeRuntimeTests {
         let runtime = makeRuntime()
         runtime.userVarChanged(pane, name: "LOSTTY_CLAUDE", value: payload("busy"))
         runtime.userVarChanged(pane, name: "LOSTTY_CLAUDE", value: action("Run the tests"))
-        runtime.userVarChanged(pane, name: "LOSTTY_CLAUDE", value: #"{"v":1,"state":"idle","permission":true}"#)
+        runtime.userVarChanged(pane, name: "LOSTTY_CLAUDE", value: #"{"v":1,"state":"idle","wait":"permission"}"#)
         #expect(runtime.actions[pane] == "Run the tests")
         // A new prompt starts over.
         runtime.userVarChanged(pane, name: "LOSTTY_CLAUDE", value: payload("busy"))
@@ -372,7 +372,7 @@ struct ClaudeRuntimeTests {
         runtime.apply(.agents, to: agents)
         runtime.focusChanged(waiting, focused: false)
         runtime.apply(.busy, to: waiting)
-        runtime.apply(.idle, to: waiting, permission: true)
+        runtime.apply(.idle, to: waiting, wait: .permission)
         let carried = runtime.carry()
         #expect(carried[working]?.activity == .working)
         #expect(carried[agents]?.activity == .subagents)
@@ -472,7 +472,7 @@ struct ClaudeRuntimeTests {
         runtime.handoffSignal = { _, signal in signals.append(signal) }
         runtime.userVarChanged(pane, name: ClaudeConstants.userVarName, value: payload("busy"))
         runtime.userVarChanged(pane, name: ClaudeConstants.userVarName,
-                               value: #"{"v":1,"state":"idle","permission":true,"transcript":"/t.jsonl"}"#)
+                               value: #"{"v":1,"state":"idle","wait":"permission","transcript":"/t.jsonl"}"#)
         #expect(signals == [.prompted])
     }
 
@@ -486,7 +486,7 @@ struct ClaudeRuntimeTests {
         runtime.userVarChanged(pane, name: ClaudeConstants.userVarName, value: action("Editing Foo.swift"))
         harness.clock += 30
         runtime.userVarChanged(pane, name: ClaudeConstants.userVarName,
-                               value: #"{"v":1,"state":"idle","permission":true,"transcript":"/t.jsonl"}"#)
+                               value: #"{"v":1,"state":"idle","wait":"permission","transcript":"/t.jsonl"}"#)
         #expect(ended.isEmpty)
         harness.clock += 30
         runtime.userVarChanged(pane, name: ClaudeConstants.userVarName,
@@ -507,7 +507,7 @@ struct ClaudeRuntimeTests {
         runtime.handoffSignal = { _, signal in signals.append(signal) }
         runtime.userVarChanged(pane, name: ClaudeConstants.userVarName, value: payload("busy"))
         runtime.userVarChanged(pane, name: ClaudeConstants.userVarName,
-                               value: #"{"v":1,"state":"idle","permission":true,"transcript":"/t.jsonl"}"#)
+                               value: #"{"v":1,"state":"idle","wait":"permission","transcript":"/t.jsonl"}"#)
         runtime.userVarChanged(pane, name: ClaudeConstants.userVarName,
                                value: #"{"v":1,"state":"idle","transcript":"/t.jsonl"}"#)
         #expect(signals == [.prompted, .stopped(transcript: "/t.jsonl")])
@@ -523,7 +523,7 @@ struct ClaudeRuntimeTests {
         runtime.titleChanged(pane, title: "◐ Working")
         runtime.titleChanged(pane, title: "✳ Working")
         runtime.userVarChanged(pane, name: ClaudeConstants.userVarName,
-                               value: #"{"v":1,"state":"idle","permission":true,"transcript":"/t.jsonl"}"#)
+                               value: #"{"v":1,"state":"idle","wait":"permission","transcript":"/t.jsonl"}"#)
         runtime.userVarChanged(pane, name: ClaudeConstants.userVarName,
                                value: #"{"v":1,"state":"idle","transcript":"/t.jsonl"}"#)
         #expect(signals == [.prompted, .stopped(transcript: "/t.jsonl")])
@@ -534,7 +534,7 @@ struct ClaudeRuntimeTests {
         var signals: [ContextHandoffSignal] = []
         runtime.handoffSignal = { _, signal in signals.append(signal) }
         runtime.userVarChanged(pane, name: ClaudeConstants.userVarName,
-                               value: #"{"v":1,"state":"idle","permission":true,"transcript":"/t.jsonl"}"#)
+                               value: #"{"v":1,"state":"idle","wait":"permission","transcript":"/t.jsonl"}"#)
         runtime.userVarChanged(pane, name: ClaudeConstants.userVarName,
                                value: #"{"v":1,"state":"idle","transcript":"/t.jsonl"}"#)
         #expect(signals.isEmpty)

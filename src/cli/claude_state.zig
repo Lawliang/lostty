@@ -6,6 +6,7 @@ const speak = @import("claude/speak.zig");
 const zone = @import("claude/zone.zig");
 const peers = @import("peers.zig");
 const wire = @import("guard/wire.zig");
+const orca = @import("editions/orca/state.zig");
 
 pub const Options = struct {
     pub fn deinit(self: Options) void {
@@ -24,8 +25,9 @@ pub const Options = struct {
 /// `idle`, `exit`, `agents` or `resumed`. For `idle` and `resumed` it reads
 /// the hook input on stdin, which can turn a Stop into `agents` (subagents
 /// or background shells still working) or mean nothing should be sent
-/// (protocol.refine), and marks Claude asking permission. An `idle` also names the conversation
-/// file, for the Mac's turn observer. `tool` (PreToolUse) sends what the tool
+/// (protocol.refine). An `idle` says why the agent waits (permission,
+/// question, failed, finished; editions/orca/state.zig) and names the
+/// conversation file, for the Mac's turn observer. `tool` (PreToolUse) sends what the tool
 /// call is about to do, for Lostty Mobile's session list, and denies a
 /// SendMessage to an agent outside the pane's zone. `subagent`
 /// (SubagentStart) names the subagent and its transcript, and a SubagentStop
@@ -50,8 +52,11 @@ pub fn run(gpa: Allocator) !u8 {
     for (argv) |arg| args.append(alloc, arg) catch return 0;
     var state = protocol.stateFromArgs(args.items) orelse return 0;
     const pane = std.posix.getenv(protocol.surface_env) orelse return 0;
-    var detail: protocol.Detail = .{};
+    if (orca.isForeignRun(std.posix.getenv)) return 0;
+    const input = hookInput(alloc);
+    var detail: protocol.Detail = .{ .from = orca.agentFrom(alloc, args.items, input) };
     const tmux = std.posix.getenv("TMUX") != null;
+    const marker = waitMarker(alloc, pane);
     // A subagent or background task finishing is said first, then whatever
     // its stop or prompt means.
     var stopped: ?[]u8 = null;
@@ -60,59 +65,129 @@ pub fn run(gpa: Allocator) !u8 {
         // zone's note comes with the zone's other agents as they are now,
         // and a conversation not yet told how to claim a feature is told.
         .busy => {
-            const input = hookInput(alloc) orelse "{}";
+            unmark(marker);
+            const prompt = input orelse "{}";
             const note = take(alloc, pane, .zone_say);
-            const others = if (note != null) othersLine(alloc, pane, input) else null;
-            speakTexts(alloc, "UserPromptSubmit", &.{ take(alloc, pane, .say), note, others, claimOnce(alloc, pane, input) });
-            if (protocol.finishedTasks(alloc, input)) |ids| for (ids) |id| {
+            const others = if (note != null) othersLine(alloc, pane, prompt) else null;
+            speakTexts(alloc, "UserPromptSubmit", &.{ take(alloc, pane, .say), note, others, claimOnce(alloc, pane, prompt) });
+            if (protocol.finishedTasks(alloc, prompt)) |ids| for (ids) |id| {
                 const seq = protocol.encodeSequence(alloc, .shell_done, .{ .shell = .{ .id = id } }, tmux) catch continue;
                 stopped = if (stopped) |first| std.mem.concat(alloc, u8, &.{ first, seq }) catch first else seq;
             };
         },
         // After a tool call: speak the handoff's directive (Claude's own
-        // calls, not a subagent's), and name a background shell it started.
+        // calls, not a subagent's), say Claude works again when the call
+        // was one it waited on you for, and name a background shell it
+        // started.
         .done => {
-            const input = hookInput(alloc);
             if (input) |i| if (speak.isSubagent(alloc, i)) return 0;
             speakTexts(alloc, "PostToolUse", &.{ take(alloc, pane, .say), if (input) |i| zoneAgents(alloc, pane, i) else null });
-            const shell = protocol.backgroundShell(alloc, input orelse return 0) orelse return 0;
-            return say(alloc, protocol.encodeSequence(alloc, .shell, .{ .shell = shell }, tmux) catch null);
+            var out: ?[]const u8 = null;
+            if (marker != null and orca.unmark(marker.?)) {
+                const working = (if (input) |i| orca.action(alloc, i) else null) orelse "Working";
+                out = protocol.encodeSequence(alloc, .tool, .{ .action = working, .from = detail.from }, tmux) catch null;
+                record(alloc, .busy, null, detail.from.?);
+            }
+            const shell = protocol.backgroundShell(alloc, input orelse return say(alloc, out)) orelse return say(alloc, out);
+            const seq = protocol.encodeSequence(alloc, .shell, .{ .shell = shell }, tmux) catch return say(alloc, out);
+            return say(alloc, if (out) |first| std.mem.concat(alloc, u8, &.{ first, seq }) catch seq else seq);
         },
         // A session starting without the zone's brief gets it. After
         // /clear the fresh window also gets the handoff, and says so, or
-        // says it was cleared with none (the Mac disarms the pane).
-        .start => {
-            const input = hookInput(alloc) orelse return 0;
-            const source = speak.sessionSource(alloc, input) orelse return 0;
+        // says it was cleared with none (the Mac disarms the pane). Codex
+        // only says it started: the brief is worded for Claude.
+        .start => if (detail.from != .codex) {
+            const i = input orelse return 0;
+            const source = speak.sessionSource(alloc, i) orelse return 0;
             if (!zone.briefsAt(source)) return 0;
             const cleared = std.mem.eql(u8, source, "clear");
             const handoff = if (cleared) take(alloc, pane, .start) else null;
-            speakTexts(alloc, "SessionStart", &.{ handoff, zoneBrief(alloc, pane, input) });
+            speakTexts(alloc, "SessionStart", &.{ handoff, zoneBrief(alloc, pane, i) });
             if (!cleared) return 0;
             state = if (handoff != null) .fresh else .cleared;
         },
         // A subagent starting, for the pane's list (Claude's own internal
         // agents aren't listed).
-        .subagent => detail.agent = protocol.subagent(alloc, hookInput(alloc) orelse return 0) orelse return 0,
-        .idle, .resumed => if (hookInput(alloc)) |input| {
-            if (state == .resumed) if (protocol.subagent(alloc, input)) |agent| {
+        .subagent => detail.agent = protocol.subagent(alloc, input orelse return 0) orelse return 0,
+        .idle, .resumed => if (input) |i| {
+            if (state == .resumed) if (protocol.subagent(alloc, i)) |agent| {
                 stopped = protocol.encodeSequence(alloc, .subagent_done, .{ .agent = agent }, tmux) catch null;
             };
-            state = protocol.refine(alloc, state, input) orelse return say(alloc, stopped);
-            detail.permission = state == .idle and protocol.isPermissionPrompt(alloc, input);
-            if (state == .idle) detail.transcript = protocol.transcriptPath(alloc, input);
+            if (state == .idle) if (orca.notificationWait(alloc, i)) |wait| {
+                // The dialog Claude already said it waits on.
+                if (marker != null and orca.isMarked(marker.?)) return say(alloc, stopped);
+                detail.wait = wait;
+            };
+            state = protocol.refine(alloc, state, i) orelse return say(alloc, stopped);
+            if (state == .idle) detail.transcript = protocol.transcriptPath(alloc, i);
         },
-        .tool => {
-            const input = hookInput(alloc) orelse return 0;
-            detail.denied = keepInside(alloc, pane, input);
-            detail.action = protocol.action(alloc, input) orelse return 0;
+        .tool => tool: {
+            const i = input orelse return 0;
+            if (orca.fromSubagent(alloc, i)) {
+                // Claude still waits on you while a subagent works on.
+                if (marker != null and orca.isMarked(marker.?)) return 0;
+            } else if (orca.asksQuestion(alloc, i)) {
+                if (marker) |m| orca.mark(m, .question);
+                state = .idle;
+                detail.wait = .question;
+                detail.action = orca.action(alloc, i);
+                break :tool;
+            } else unmark(marker);
+            detail.denied = keepInside(alloc, pane, i);
+            detail.action = protocol.action(alloc, i) orelse return 0;
         },
+        .permission => {
+            const i = input orelse return 0;
+            const wait = orca.permissionWait(alloc, i) orelse return 0;
+            if (marker) |m| orca.mark(m, wait);
+            state = .idle;
+            detail.wait = wait;
+            detail.action = orca.action(alloc, i);
+        },
+        .failed => {
+            state = .idle;
+            detail.wait = .failed;
+            if (input) |i| detail.transcript = protocol.transcriptPath(alloc, i);
+        },
+        .compacted => {
+            if (!orca.isManualCompact(alloc, input orelse return 0)) return 0;
+            state = .idle;
+        },
+        .interrupt => state = .idle,
         else => {},
     }
+    if (state == .idle) {
+        detail.wait = detail.wait orelse .finished;
+        if (detail.wait == .finished or detail.wait == .failed) unmark(marker);
+    }
+    if (state == .exit) unmark(marker);
 
     const seq = protocol.encodeSequence(alloc, state, detail, tmux) catch return say(alloc, stopped);
     const both = if (stopped) |first| std.mem.concat(alloc, u8, &.{ first, seq }) catch seq else seq;
-    return say(alloc, both);
+    _ = say(alloc, both);
+    record(alloc, state, detail.wait, detail.from.?);
+    return 0;
+}
+
+fn waitMarker(alloc: Allocator, pane: []const u8) ?[]const u8 {
+    const home = std.posix.getenv("HOME") orelse return null;
+    return orca.markerPath(alloc, home, pane);
+}
+
+fn unmark(marker: ?[]const u8) void {
+    if (marker) |m| _ = orca.unmark(m);
+}
+
+/// Keeps the pane's last state in its tmux pane option, which the tmux
+/// server holds while Lostty is down; the app reads it at launch.
+fn record(alloc: Allocator, state: protocol.State, wait: ?orca.Wait, from: orca.Agent) void {
+    if (std.posix.getenv("TMUX") == null) return;
+    const tmux_pane = std.posix.getenv("TMUX_PANE") orelse return;
+    const json = orca.hookRecord(alloc, state, wait, from, std.time.timestamp()) orelse return;
+    _ = std.process.Child.run(.{
+        .allocator = alloc,
+        .argv = &.{ "tmux", "set-option", "-p", "-t", tmux_pane, orca.tmux_option, json },
+    }) catch {};
 }
 
 /// Writes `seq` to the pane's terminal; always 0, as a hook never fails.
@@ -305,6 +380,7 @@ const Ps = struct {
 
 test {
     _ = @import("claude/protocol.zig");
+    _ = @import("editions/orca/state.zig");
     _ = @import("claude/speak.zig");
     _ = @import("claude/zone.zig");
 }
