@@ -35,7 +35,7 @@ enum ClaudeCLI {
     static let arguments = [
         "-p", "--model", "haiku", "--tools", "", "--no-session-persistence",
         "--strict-mcp-config", "--setting-sources", "", "--output-format", "json",
-    ]
+    ] + OrcaModelCalls.hooksOff
 
     /// `command -v claude` in a login shell; rc files may print other lines
     /// first, and an alias prints no path.

@@ -123,6 +123,7 @@ final class RecapTitles {
         Title this terminal tab from the coding-session recap below. Reply with only the title: 2 to 5 words \
         naming the feature or project the session is about. Ignore the "Next" part, and leave out status words \
         like merged, done, installed, fix, recap or pending, sentence case, no quotes or period.
+        \(OrcaModelCalls.dataLine)
 
         \(recap)
         """
