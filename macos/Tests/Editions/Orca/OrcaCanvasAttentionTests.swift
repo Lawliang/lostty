@@ -148,13 +148,14 @@ struct OrcaCanvasAttentionTests {
 
     @Test func theCardDotIsAsBigOnScreenZoomedOutAsAt100Percent() {
         let header = CGRect(x: 0, y: 0, width: 600, height: 28)
-        let full = OrcaCardDot.frame(in: header, buttonsEnd: 64, zoom: 1)
+        let full = OrcaCardDot.frame(in: header, zoom: 1)
         #expect(full.width == OrcaCardDot.diameter)
-        #expect(full.minX > 64 && full.maxX < CardHeaderContent.titleInset)
+        // At the right end, clear of the title.
+        #expect(full.maxX == header.maxX - OrcaCardDot.inset)
         for zoom: CGFloat in [0.25, 0.5] {
-            #expect(OrcaCardDot.frame(in: header, buttonsEnd: 64, zoom: zoom).width * zoom == OrcaCardDot.diameter)
+            #expect(OrcaCardDot.frame(in: header, zoom: zoom).width * zoom == OrcaCardDot.diameter)
         }
-        #expect(OrcaCardDot.frame(in: header, buttonsEnd: 64, zoom: 2).width == OrcaCardDot.diameter)
+        #expect(OrcaCardDot.frame(in: header, zoom: 2).width == OrcaCardDot.diameter)
     }
 }
 

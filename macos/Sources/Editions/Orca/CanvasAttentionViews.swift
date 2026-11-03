@@ -47,14 +47,15 @@ extension AgentAttention {
     }
 }
 
-/// A card's status dot in its title bar, after the window buttons: the
-/// most urgent of its panes' agents. As big on screen zoomed out as at
+/// A card's status dot at the right end of its title bar, clear of the
+/// title: the most urgent of its panes' agents. As big on screen zoomed out as at
 /// 100%, so a zoomed-out canvas still says which card needs you. Its own
 /// view, so other title bar items can sit beside it; takes no clicks.
 final class OrcaCardDot: NSView {
     static let diameter: CGFloat = 8
-    /// Between the window buttons and the title.
-    static let gap: CGFloat = 3
+    /// From the title bar's trailing edge, as the window buttons are from
+    /// its leading one.
+    static let inset: CGFloat = CardWindowButtons.inset
 
     private weak var card: CardController?
     private var attention: AgentAttention? {
@@ -85,11 +86,10 @@ final class OrcaCardDot: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    /// Where it goes in a title bar of `bounds` whose window buttons end
-    /// at `buttonsEnd`, at the canvas's zoom.
-    static func frame(in bounds: CGRect, buttonsEnd: CGFloat, zoom: CGFloat) -> CGRect {
+    /// Where it goes in a title bar of `bounds`, at the canvas's zoom.
+    static func frame(in bounds: CGRect, zoom: CGFloat) -> CGRect {
         let size = diameter * CanvasZoomCompensation.scale(zoom: zoom)
-        return CGRect(x: buttonsEnd + gap, y: max(1, (bounds.height - size) / 2), width: size, height: size)
+        return CGRect(x: bounds.maxX - inset - size, y: max(1, (bounds.height - size) / 2), width: size, height: size)
     }
 
     override func viewDidMoveToWindow() {

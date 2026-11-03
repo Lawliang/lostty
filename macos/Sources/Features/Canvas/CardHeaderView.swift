@@ -59,7 +59,7 @@ final class CardHeaderView: NSView {
         let size = buttons.intrinsicContentSize
         buttons.frame = NSRect(
             x: CardWindowButtons.inset, y: (bounds.height - size.height) / 2, width: size.width, height: size.height)
-        dot.frame = OrcaCardDot.frame(in: bounds, buttonsEnd: buttons.frame.maxX, zoom: enclosingScrollView?.magnification ?? 1)
+        dot.frame = OrcaCardDot.frame(in: bounds, zoom: enclosingScrollView?.magnification ?? 1)
     }
 
     override func mouseDown(with event: NSEvent) {

@@ -11,8 +11,8 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
 
 ### Seeing what needs you
 
-- **A dot on every card.** Each card shows a small status dot that stays
-  readable when you zoom out, and zone labels count their agents: "1 needs
+- **A dot on every card.** Each card shows a small status dot at the right
+  end of its title bar that stays readable when you zoom out, and zone labels count their agents: "1 needs
   permission · 2 need you · 3 working". A project label counts its features.
 - **It says why it waits.** When a terminal stops for you, it says "Needs
   your OK" (Claude asks to run something), "Has a question", "Failed" (an
