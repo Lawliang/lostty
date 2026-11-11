@@ -74,6 +74,10 @@ final class ClaudeRuntime: ObservableObject {
     /// Panes with keys typed since their agent's last prompt: the prompt
     /// may hold half a message, so the trash's close check types nothing.
     private var typed: Set<UUID> = []
+    /// When each pane's Claude last went idle and stayed untouched: a
+    /// turn's end, an interrupt or a key typed, else when sleep first
+    /// found it idle. For sleep.
+    private var idle: [UUID: Date] = [:]
 
     init(
         now: @escaping () -> Date = Date.init,
@@ -92,13 +96,26 @@ final class ClaudeRuntime: ObservableObject {
     func hasTyped(_ id: UUID) -> Bool { typed.contains(id) }
 
     /// A key typed in the pane (`PaneTyping.watchKeys`).
-    func keyTyped(_ id: UUID) { typed.insert(id) }
+    func keyTyped(_ id: UUID) {
+        typed.insert(id)
+        if idle[id] != nil { idle[id] = now() }
+    }
+
+    func idleSince(_ id: UUID) -> Date? { idle[id] }
+
+    /// Sleep found the pane idle with no turn's end seen, as after a
+    /// launch: it counts as idle from now.
+    func foundIdle(_ id: UUID) {
+        guard phase(id).isOff, idle[id] == nil else { return }
+        idle[id] = now()
+    }
 
     func userVarChanged(_ id: UUID, name: String, value: String) {
         guard name == ClaudeConstants.userVarName else { return }
         heard[id] = now()
         if ClaudeMessage.isStart(value) {
             agentSeen(id, ClaudeMessage.agentKind(value))
+            PaneSleep.shared.started(id)
             return
         }
         if let event = ClaudeMessage.task(value) {
@@ -111,6 +128,7 @@ final class ClaudeRuntime: ObservableObject {
             return
         }
         if let target = ClaudeMessage.denied(value) { messageKeptInside(id, target) }
+        if let wake = ClaudeMessage.wake(value) { CanvasController.shared?.messageForSleeper(wake) }
         if let action = ClaudeMessage.action(value) {
             // A tool starting means Claude works, even with no new prompt
             // (it carries on after a permission prompt without one).
@@ -143,8 +161,7 @@ final class ClaudeRuntime: ObservableObject {
         default: break
         }
         if state == .exit {
-            LastSessionStore.shared.agentGone(id)
-            CanvasController.shared?.conversationEnded(id)
+            exited(id)
             PaneTasks.shared.clear(id)
         }
         guard state == .idle, let path = ClaudeMessage.transcript(value) else { return }
@@ -160,15 +177,23 @@ final class ClaudeRuntime: ObservableObject {
     /// (claude included) is gone: a racing trace must not stay up.
     func commandFinished(_ id: UUID) {
         agentGone(id)
-        CanvasController.shared?.conversationEnded(id)
+        exited(id)
         PaneTasks.shared.clear(id)
-        LastSessionStore.shared.agentGone(id)
         apply(.exit, to: id)
         hookTurns[id] = nil
         typed.remove(id)
     }
 
+    /// Claude quit in the pane: its conversation, claims and recap go,
+    /// unless it went to sleep, which keeps them for the wake.
+    private func exited(_ id: UUID) {
+        guard !PaneSleep.shared.exited(id) else { return }
+        LastSessionStore.shared.agentGone(id)
+        CanvasController.shared?.conversationEnded(id)
+    }
+
     func surfaceClosed(_ id: UUID) {
+        PaneSleep.shared.closed(id)
         agentGone(id)
         PaneTasks.shared.clear(id)
         LastSessionStore.shared.agentGone(id)
@@ -182,6 +207,7 @@ final class ClaudeRuntime: ObservableObject {
         waits[id] = nil
         heard[id] = nil
         typed.remove(id)
+        idle[id] = nil
     }
 
     /// The pane's working line showed (`ClaudeWorkingLineWatch`): Claude
@@ -264,13 +290,18 @@ final class ClaudeRuntime: ObservableObject {
             awaiting.remove(id)
             // A new prompt: the last one's action is done.
             if state == .busy { setAction(nil, for: id) }
+            idle[id] = nil
         case .resumed:
-            break
+            idle[id] = nil
         case .exit:
             awaiting.remove(id)
             setAction(nil, for: id)
+            idle[id] = nil
         case .idle:
-            if wait?.asksOwner != true { setAction(nil, for: id) }
+            if wait?.asksOwner != true {
+                setAction(nil, for: id)
+                idle[id] = now()
+            }
             // Waiting for the user. Focused now means they see it already.
             if !unfocused.contains(id) {
                 seen.insert(id)
