@@ -39,6 +39,10 @@ struct OrcaResumeFlagsTests {
         #expect(store.resumeCommand(conversation) == conversation.resumeCommand)
         store.remember(id, flags: ["--model", "opus"])
         #expect(ResumeFlags(url: url).resumeCommand(conversation) == "claude --resume \(id) --model opus")
+        // A model switched to later wins over the one it started on.
+        store.remember(id, flags: ["--model", "opus", "--permission-mode", "auto"])
+        let switched = PaneConversation(agent: "claude", id: id, model: "claude-fable-5-2")
+        #expect(store.resumeCommand(switched) == "claude --resume \(id) --permission-mode auto --model 'claude-fable-5-2'")
         #expect(store.resumeCommand(PaneConversation(agent: "claude", id: "not-a-uuid")) == nil)
         for _ in 0..<ResumeFlags.limit { store.remember(UUID().uuidString, flags: []) }
         #expect(store.entries.count == ResumeFlags.limit && !store.entries.contains { $0.id == id })

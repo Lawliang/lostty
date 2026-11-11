@@ -46,10 +46,13 @@ final class ResumeFlags {
     }
 
     /// What Continue types for `conversation`: Core's resume line with the
-    /// flags it started with.
+    /// flags it started with, on the model it was last on.
     func resumeCommand(_ conversation: PaneConversation) -> String? {
         guard let agent = HookAgent(rawValue: conversation.agent), UUID(uuidString: conversation.id) != nil else { return nil }
-        let flags = entries.last { $0.id == conversation.id }?.flags ?? []
+        var flags = entries.last { $0.id == conversation.id }?.flags ?? []
+        if agent == .claude, let model = conversation.model, PaneConversation.isModel(model) {
+            flags = AgentLaunchFlags.withoutModel(flags) + ["--model", "'\(model)'"]
+        }
         return AgentLaunchFlags.resumeLine(agent: agent, id: conversation.id, flags: flags)
     }
 }
@@ -92,6 +95,22 @@ enum AgentLaunchFlags {
                 index += 1
             }
             if AgentModel.isName(value) { kept += [flag, value] }
+        }
+        return kept
+    }
+
+    /// `flags` without a `--model` and its value.
+    static func withoutModel(_ flags: [String]) -> [String] {
+        var kept: [String] = []
+        var skip = false
+        for flag in flags {
+            if skip {
+                skip = false
+            } else if flag == "--model" {
+                skip = true
+            } else if !flag.hasPrefix("--model=") {
+                kept.append(flag)
+            }
         }
         return kept
     }
