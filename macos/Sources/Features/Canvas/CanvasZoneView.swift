@@ -376,6 +376,11 @@ extension CanvasZone.Color {
         dark ? tint.blended(withFraction: 0.4, of: .white) ?? tint : pill
     }
 
+    /// The same, following the appearance (Orca's zone rollup).
+    var caption: NSColor {
+        NSColor(name: nil) { caption(dark: isDark($0)) }
+    }
+
     var tint: NSColor {
         switch self {
         case .blue: Self.rgb(90, 150, 250)
