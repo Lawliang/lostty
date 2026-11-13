@@ -33,11 +33,10 @@ pub fn isForeignRun(getenv: anytype) bool {
 
 /// The agent a hook ran for: `--agent=codex` in its command, else a
 /// conversation file under `.codex`, else Claude.
-pub fn agentFrom(alloc: Allocator, argv: []const []const u8, input: ?[]const u8) Agent {
+pub fn agentFrom(argv: []const []const u8, root: std.json.Value) Agent {
     for (argv) |arg| if (std.mem.startsWith(u8, arg, "--agent=")) {
         if (std.meta.stringToEnum(Agent, arg["--agent=".len..])) |agent| return agent;
     };
-    const root = parse(alloc, input orelse return .claude) orelse return .claude;
     const path = string(root, "transcript_path") orelse return .claude;
     return if (std.mem.indexOf(u8, path, "/.codex/") != null) .codex else .claude;
 }
@@ -47,8 +46,7 @@ pub fn agentFrom(alloc: Allocator, argv: []const []const u8, input: ?[]const u8)
 /// background one that can't show the dialog (Claude Code then denies it
 /// with no one asked); the Notification six seconds later covers a
 /// subagent's dialog that does show.
-pub fn permissionWait(alloc: Allocator, input: []const u8) ?Wait {
-    const root = parse(alloc, input) orelse return null;
+pub fn permissionWait(root: std.json.Value) ?Wait {
     if (!isEvent(root, "PermissionRequest") or isSubagent(root)) return null;
     const tool = string(root, "tool_name") orelse return .permission;
     return if (std.mem.eql(u8, tool, "AskUserQuestion")) .question else .permission;
@@ -56,8 +54,7 @@ pub fn permissionWait(alloc: Allocator, input: []const u8) ?Wait {
 
 /// A PreToolUse of AskUserQuestion by Claude itself: it waits on the
 /// owner's answer from here.
-pub fn asksQuestion(alloc: Allocator, input: []const u8) bool {
-    const root = parse(alloc, input) orelse return false;
+pub fn asksQuestion(root: std.json.Value) bool {
     if (!isEvent(root, "PreToolUse") or isSubagent(root)) return false;
     const tool = string(root, "tool_name") orelse return false;
     return std.mem.eql(u8, tool, "AskUserQuestion");
@@ -67,8 +64,7 @@ pub fn asksQuestion(alloc: Allocator, input: []const u8) bool {
 /// after the dialog shows, for Claude or a subagent: a permission unless
 /// the pane already said why it waits. MCP forms and an agent asking for
 /// input are questions. Null for the rest, which keep Core's plain `idle`.
-pub fn notificationWait(alloc: Allocator, input: []const u8) ?Wait {
-    const root = parse(alloc, input) orelse return null;
+pub fn notificationWait(root: std.json.Value) ?Wait {
     if (!isEvent(root, "Notification")) return null;
     const kind = string(root, "notification_type") orelse return null;
     const questions = [_][]const u8{ "elicitation_dialog", "elicitation_url_dialog", "agent_needs_input" };
@@ -79,16 +75,14 @@ pub fn notificationWait(alloc: Allocator, input: []const u8) ?Wait {
 
 /// A PostCompact after the owner's own /compact, which may end with no
 /// Stop. Auto-compaction carries on with the turn.
-pub fn isManualCompact(alloc: Allocator, input: []const u8) bool {
-    const root = parse(alloc, input) orelse return false;
+pub fn isManualCompact(root: std.json.Value) bool {
     const trigger = string(root, "trigger") orelse return false;
     return isEvent(root, "PostCompact") and std.mem.eql(u8, trigger, "manual");
 }
 
 /// The tool call a PermissionRequest, PreToolUse or PostToolUse names, as
 /// `protocol.action` words it; a question by its first question.
-pub fn action(alloc: Allocator, input: []const u8) ?[]const u8 {
-    const root = parse(alloc, input) orelse return null;
+pub fn action(alloc: Allocator, root: std.json.Value) ?[]const u8 {
     const tool = string(root, "tool_name") orelse return null;
     const tool_input = root.object.get("tool_input") orelse .null;
     if (std.mem.eql(u8, tool, "AskUserQuestion")) if (firstQuestion(tool_input)) |q| {
@@ -109,8 +103,7 @@ fn firstQuestion(input: std.json.Value) ?[]const u8 {
 }
 
 /// A hook input from a subagent (it names its `agent_id`).
-pub fn fromSubagent(alloc: Allocator, input: []const u8) bool {
-    const root = parse(alloc, input) orelse return false;
+pub fn fromSubagent(root: std.json.Value) bool {
     return isSubagent(root);
 }
 
@@ -173,11 +166,6 @@ pub fn hookRecord(alloc: Allocator, state: protocol.State, wait: ?Wait, from: Ag
     }, .{ .emit_null_optional_fields = false }) catch null;
 }
 
-fn parse(alloc: Allocator, input: []const u8) ?std.json.Value {
-    const parsed = std.json.parseFromSliceLeaky(std.json.Value, alloc, input, .{}) catch return null;
-    return if (parsed == .object) parsed else null;
-}
-
 fn string(object: std.json.Value, key: []const u8) ?[]const u8 {
     if (object != .object) return null;
     const value = object.object.get(key) orelse return null;
@@ -229,15 +217,15 @@ test "orca state: the agent comes from the command, then the conversation's fold
     defer arena.deinit();
     const a = arena.allocator();
     const t = std.testing;
-    try t.expectEqual(Agent.codex, agentFrom(a, &.{ "lostty", "+claude-state", "busy", "--agent=codex" }, null));
-    try t.expectEqual(Agent.claude, agentFrom(a, &.{ "lostty", "+claude-state", "busy" }, null));
-    try t.expectEqual(Agent.codex, agentFrom(a, &.{ "lostty", "+claude-state", "idle" },
+    try t.expectEqual(Agent.codex, agentFrom(&.{ "lostty", "+claude-state", "busy", "--agent=codex" }, .null));
+    try t.expectEqual(Agent.claude, agentFrom(&.{ "lostty", "+claude-state", "busy" }, .null));
+    try t.expectEqual(Agent.codex, agentFrom(&.{ "lostty", "+claude-state", "idle" }, protocol.parseInput(a,
         \\{"hook_event_name":"Stop","transcript_path":"/Users/x/.codex/sessions/2026/r.jsonl"}
-    ));
-    try t.expectEqual(Agent.claude, agentFrom(a, &.{ "lostty", "+claude-state", "idle" },
+    )));
+    try t.expectEqual(Agent.claude, agentFrom(&.{ "lostty", "+claude-state", "idle" }, protocol.parseInput(a,
         \\{"hook_event_name":"Stop","transcript_path":"/Users/x/.claude/projects/p/s.jsonl"}
-    ));
-    try t.expectEqual(Agent.claude, agentFrom(a, &.{ "lostty", "+claude-state", "idle", "--agent=gemini" }, "not json"));
+    )));
+    try t.expectEqual(Agent.claude, agentFrom(&.{ "lostty", "+claude-state", "idle", "--agent=gemini" }, protocol.parseInput(a, "not json")));
 }
 
 test "orca state: a permission request is a permission, or a question for AskUserQuestion" {
@@ -245,19 +233,19 @@ test "orca state: a permission request is a permission, or a question for AskUse
     defer arena.deinit();
     const a = arena.allocator();
     const t = std.testing;
-    try t.expectEqual(Wait.permission, permissionWait(a,
+    try t.expectEqual(Wait.permission, permissionWait(protocol.parseInput(a,
         \\{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"touch x"}}
-    ).?);
-    try t.expectEqual(Wait.question, permissionWait(a,
+    )).?);
+    try t.expectEqual(Wait.question, permissionWait(protocol.parseInput(a,
         \\{"hook_event_name":"PermissionRequest","tool_name":"AskUserQuestion","tool_input":{}}
-    ).?);
-    try t.expect(permissionWait(a,
+    )).?);
+    try t.expect(permissionWait(protocol.parseInput(a,
         \\{"hook_event_name":"PermissionRequest","tool_name":"Bash","agent_id":"a1"}
-    ) == null);
-    try t.expect(permissionWait(a,
+    )) == null);
+    try t.expect(permissionWait(protocol.parseInput(a,
         \\{"hook_event_name":"PreToolUse","tool_name":"Bash"}
-    ) == null);
-    try t.expect(permissionWait(a, "nope") == null);
+    )) == null);
+    try t.expect(permissionWait(protocol.parseInput(a, "nope")) == null);
 }
 
 test "orca state: Claude asking a question waits from its PreToolUse" {
@@ -265,15 +253,15 @@ test "orca state: Claude asking a question waits from its PreToolUse" {
     defer arena.deinit();
     const a = arena.allocator();
     const t = std.testing;
-    try t.expect(asksQuestion(a,
+    try t.expect(asksQuestion(protocol.parseInput(a,
         \\{"hook_event_name":"PreToolUse","tool_name":"AskUserQuestion"}
-    ));
-    try t.expect(!asksQuestion(a,
+    )));
+    try t.expect(!asksQuestion(protocol.parseInput(a,
         \\{"hook_event_name":"PreToolUse","tool_name":"AskUserQuestion","agent_id":"a1"}
-    ));
-    try t.expect(!asksQuestion(a,
+    )));
+    try t.expect(!asksQuestion(protocol.parseInput(a,
         \\{"hook_event_name":"PreToolUse","tool_name":"Bash"}
-    ));
+    )));
 }
 
 test "orca state: notifications that wait say why" {
@@ -281,18 +269,18 @@ test "orca state: notifications that wait say why" {
     defer arena.deinit();
     const a = arena.allocator();
     const t = std.testing;
-    try t.expectEqual(Wait.permission, notificationWait(a,
+    try t.expectEqual(Wait.permission, notificationWait(protocol.parseInput(a,
         \\{"hook_event_name":"Notification","notification_type":"permission_prompt"}
-    ).?);
-    try t.expectEqual(Wait.question, notificationWait(a,
+    )).?);
+    try t.expectEqual(Wait.question, notificationWait(protocol.parseInput(a,
         \\{"hook_event_name":"Notification","notification_type":"elicitation_dialog"}
-    ).?);
-    try t.expect(notificationWait(a,
+    )).?);
+    try t.expect(notificationWait(protocol.parseInput(a,
         \\{"hook_event_name":"Notification","notification_type":"plugin_notification"}
-    ) == null);
-    try t.expect(notificationWait(a,
+    )) == null);
+    try t.expect(notificationWait(protocol.parseInput(a,
         \\{"hook_event_name":"Stop"}
-    ) == null);
+    )) == null);
 }
 
 test "orca state: only the owner's own /compact ends a turn" {
@@ -300,15 +288,15 @@ test "orca state: only the owner's own /compact ends a turn" {
     defer arena.deinit();
     const a = arena.allocator();
     const t = std.testing;
-    try t.expect(isManualCompact(a,
+    try t.expect(isManualCompact(protocol.parseInput(a,
         \\{"hook_event_name":"PostCompact","trigger":"manual","compact_summary":"s"}
-    ));
-    try t.expect(!isManualCompact(a,
+    )));
+    try t.expect(!isManualCompact(protocol.parseInput(a,
         \\{"hook_event_name":"PostCompact","trigger":"auto"}
-    ));
-    try t.expect(!isManualCompact(a,
+    )));
+    try t.expect(!isManualCompact(protocol.parseInput(a,
         \\{"hook_event_name":"PreCompact","trigger":"manual"}
-    ));
+    )));
 }
 
 test "orca state: the action names the call, and a question by its text" {
@@ -316,15 +304,15 @@ test "orca state: the action names the call, and a question by its text" {
     defer arena.deinit();
     const a = arena.allocator();
     const t = std.testing;
-    try t.expectEqualStrings("Asking: Red or blue?", action(a,
+    try t.expectEqualStrings("Asking: Red or blue?", action(a, protocol.parseInput(a,
         \\{"hook_event_name":"PreToolUse","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Red or blue?","options":[]}]}}
-    ).?);
-    try t.expectEqualStrings("Create empty file", action(a,
+    )).?);
+    try t.expectEqualStrings("Create empty file", action(a, protocol.parseInput(a,
         \\{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"touch x","description":"Create empty file"}}
-    ).?);
-    try t.expectEqualStrings("AskUserQuestion", action(a,
+    )).?);
+    try t.expectEqualStrings("AskUserQuestion", action(a, protocol.parseInput(a,
         \\{"hook_event_name":"PermissionRequest","tool_name":"AskUserQuestion","tool_input":{}}
-    ).?);
+    )).?);
 }
 
 test "orca state: the wait marker is set, seen and cleared once" {
