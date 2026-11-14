@@ -122,6 +122,7 @@ pub fn run(gpa: Allocator) !u8 {
             };
             state = protocol.refine(state, input) orelse return say(alloc, stopped);
             if (state == .idle) detail.transcript = protocol.transcriptPath(input);
+            detail.pending = protocol.pendingWork(input);
         },
         .tool => tool: {
             if (input == .null) return 0;

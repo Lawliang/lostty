@@ -73,6 +73,10 @@ pub const Detail = struct {
     agent: ?Subagent = null,
     /// `shell` and `shell_done`: which background shell.
     shell: ?Shell = null,
+    /// A Stop (`idle` or `agents`): whether the session has work that
+    /// will come back to it (`pendingWork`), so Lostty doesn't put it to
+    /// sleep. Null for anything else.
+    pending: ?bool = null,
 };
 
 /// The longest action sent, in characters.
@@ -129,6 +133,30 @@ pub fn refine(state: State, root: std.json.Value) ?State {
         return if (runningTasks(root, stringField(root, "agent_id"))) null else .resumed;
     }
     return state;
+}
+
+/// Whether a Stop leaves the session with work that comes back to it: a
+/// scheduled wakeup, cron or /loop (`session_crons`), or any background
+/// task, monitors included. Quitting such a session asks "exit and stop
+/// tasks?" and drops what it scheduled. Null for anything but a Stop.
+pub fn pendingWork(root: std.json.Value) ?bool {
+    if (root != .object) return null;
+    const event = stringField(root, "hook_event_name") orelse return null;
+    if (!std.mem.eql(u8, event, "Stop")) return null;
+    for ([_][]const u8{ "session_crons", "background_tasks" }) |key| {
+        const list = root.object.get(key) orelse continue;
+        if (list == .array and list.array.items.len > 0) return true;
+    }
+    return false;
+}
+
+/// Whether a Notification hook's input is Claude asking permission (for
+/// the tool call the last PreToolUse described).
+pub fn isPermissionPrompt(root: std.json.Value) bool {
+    if (root != .object) return false;
+    const event = stringField(root, "hook_event_name") orelse return false;
+    const kind = stringField(root, "notification_type") orelse return false;
+    return std.mem.eql(u8, event, "Notification") and std.mem.eql(u8, kind, "permission_prompt");
 }
 
 /// The conversation file a Stop, StopFailure or Notification hook's input names
@@ -436,6 +464,7 @@ fn encodeJson(alloc: Allocator, state: State, detail: Detail) ![]u8 {
         .agent = detail.agent,
         .shell = detail.shell,
         .from = if (detail.agent == null) detail.from else null,
+        .pending = detail.pending,
     }, .{ .emit_null_optional_fields = false });
 }
 
@@ -553,6 +582,26 @@ test "claude protocol: Stop with subagents or shells still running reports agent
     try t.expectEqual(State.idle, refine(.idle, parseInput(alloc, monitor)).?);
     try t.expectEqual(State.idle, refine(.idle, parseInput(alloc, "{\"hook_event_name\":\"Stop\",\"background_tasks\":[]}")).?);
     try t.expectEqual(State.idle, refine(.idle, parseInput(alloc, "{\"hook_event_name\":\"Stop\"}")).?);
+}
+
+test "claude protocol: a Stop says whether work will come back to the session" {
+    const t = std.testing;
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    const wakeup =
+        \\{"hook_event_name":"Stop","background_tasks":[],"session_crons":[
+        \\{"id":"c1","schedule":"7 14 13 11 *","recurring":false,"prompt":"check in"}]}
+    ;
+    try t.expectEqual(true, pendingWork(parseInput(alloc, wakeup)).?);
+    const monitor =
+        \\{"hook_event_name":"Stop","background_tasks":[{"id":"m1","type":"monitor","status":"running"}]}
+    ;
+    try t.expectEqual(true, pendingWork(parseInput(alloc, monitor)).?);
+    try t.expectEqual(false, pendingWork(parseInput(alloc, "{\"hook_event_name\":\"Stop\",\"background_tasks\":[],\"session_crons\":[]}")).?);
+    try t.expectEqual(false, pendingWork(parseInput(alloc, "{\"hook_event_name\":\"Stop\"}")).?);
+    try t.expect(pendingWork(parseInput(alloc, "{\"hook_event_name\":\"Notification\",\"notification_type\":\"permission_prompt\"}")) == null);
+    try t.expect(pendingWork(parseInput(alloc, "not json")) == null);
 }
 
 test "claude protocol: SubagentStop resumes only when nothing else still works" {
