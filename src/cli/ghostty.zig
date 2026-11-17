@@ -234,6 +234,8 @@ pub const Action = enum {
     /// path from the root src/ directory.
     pub fn file(comptime self: Action) []const u8 {
         comptime {
+            // Orca's extra actions push helpgen past the default quota.
+            @setEvalBranchQuota(10_000);
             if (self == .visual) return "cli/editions/orca/visual.zig";
             const filename = filename: {
                 const tag = @tagName(self);
