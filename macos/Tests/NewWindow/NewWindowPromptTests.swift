@@ -125,6 +125,87 @@ struct NewWindowPromptTests {
         }
     }
 
+    private final class Asked: @unchecked Sendable { var folders: [String] = [] }
+
+    @Test func aNewFolderGetsNoRepoUnlessAsked() throws {
+        try withFolder { dir in
+            let asked = Asked()
+            var picked: String??
+            let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: makeWindow(), makeRepo: {
+                asked.folders.append($0)
+                return nil
+            }, finish: { picked = $0 })
+            prompt.nameFolder()
+            prompt.folderName = "plain"
+            prompt.makeFolder()
+            #expect(picked == .some("\(dir)/plain"))
+            #expect(asked.folders.isEmpty)
+        }
+    }
+
+    @Test func aFailedGitHubRepoKeepsTheFolderAndCanBeTriedAgain() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("NewWindowProjects-\(UUID().uuidString)").path
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let asked = Asked()
+        var picked: String??
+        let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: makeWindow(), makeRepo: {
+            asked.folders.append($0)
+            return asked.folders.count == 1 ? .init(message: "offline") : nil
+        }, finish: { picked = $0 })
+        prompt.nameFolder()
+        prompt.folderName = "app"
+        prompt.wantsGitHub = true
+        prompt.makeFolder()
+        #expect(prompt.stage == .creating)
+        while prompt.stage == .creating { await Task.yield() }
+        #expect(prompt.error == "offline")
+        #expect(prompt.madeFolder?.path == "\(dir)/app")
+        #expect(picked == nil)
+        prompt.makeFolder()
+        while picked == nil { await Task.yield() }
+        #expect(picked == .some("\(dir)/app"))
+        #expect(asked.folders == ["\(dir)/app", "\(dir)/app"])
+    }
+
+    /// A gh that does what `gh repo create` does with its arguments, to a
+    /// bare repo beside the folder, and writes them down.
+    private func fakeGH(in dir: String, fails: Bool = false) throws -> String {
+        let path = "\(dir)/gh"
+        let body = fails ? "echo 'GraphQL: Name already exists on this account' >&2; exit 1" : """
+        printf '%s\\n' "$@" > '\(dir)/args'
+        git init --quiet --bare '\(dir)/remote.git' && git -C "$5" remote add origin '\(dir)/remote.git' \
+          && git -C "$5" push --quiet -u origin HEAD
+        """
+        try "#!/bin/sh\n\(body)\n".write(toFile: path, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
+        return path
+    }
+
+    @Test func aRepoIsPrivateHasAFirstCommitAndIsPushed() throws {
+        try withFolder { dir in
+            let folder = "\(dir)/my app"
+            try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            #expect(NewProjectRepo.make(in: folder, gh: try fakeGH(in: dir)) == nil)
+            let args = try String(contentsOfFile: "\(dir)/args", encoding: .utf8).split(separator: "\n").map(String.init)
+            #expect(args == ["repo", "create", "--private", "--source", folder, "--remote", "origin", "--push", "--", "my app"])
+            #expect(NewWindowRepo.read(pwd: folder)?.branch == "main")
+            #expect(Git.run(["rev-parse", "main"], in: "\(dir)/remote.git") == Git.run(["rev-parse", "HEAD"], in: folder))
+        }
+    }
+
+    @Test func aGitHubFailureLeavesGitSetUpAndTryingAgainFinishes() throws {
+        try withFolder { dir in
+            let folder = "\(dir)/app"
+            try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            #expect(NewProjectRepo.make(in: folder, gh: try fakeGH(in: dir, fails: true))?.message
+                .contains("Name already exists") == true)
+            #expect(NewProjectRepo.make(in: folder, gh: nil)?.message.contains("gh") == true)
+            #expect(NewProjectRepo.make(in: folder, gh: try fakeGH(in: dir)) == nil)
+            #expect(Git.run(["rev-list", "--count", "HEAD"], in: folder) == "1\n")
+        }
+    }
+
     @Test func downPastTheLastFolderIsTheNewFolderRow() throws {
         try withFolder { dir in
             let window = makeWindow()

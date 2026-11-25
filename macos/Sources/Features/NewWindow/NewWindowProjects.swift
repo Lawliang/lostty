@@ -157,7 +157,8 @@ struct NewWindowProjectList: View {
     }
 }
 
-/// A new folder's name, typed; Return makes it and starts the terminal there.
+/// A new folder's name, typed, and whether it gets a GitHub repo; Return
+/// makes it and starts the terminal there.
 struct NewWindowFolderName: View {
     @ObservedObject var prompt: NewWindowPrompt
     @FocusState private var fieldFocused: Bool
@@ -166,7 +167,8 @@ struct NewWindowFolderName: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("New folder").font(.system(size: 15, weight: .semibold))
-                Text("In \(prompt.projectsFolderName). Return to make it, Esc to go back.")
+                Text("In \(prompt.projectsFolderName)."
+                    + (prompt.madeFolder == nil ? " Return to make it, Esc to go back." : ""))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
@@ -174,6 +176,15 @@ struct NewWindowFolderName: View {
                 .focused($fieldFocused)
                 .onSubmit { prompt.makeFolder() }
                 .onAppear { DispatchQueue.main.async { fieldFocused = true } }
+                .disabled(prompt.madeFolder != nil)
+            Toggle(isOn: $prompt.wantsGitHub) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Create a private GitHub repo").font(.system(size: 13))
+                    Text("Sets up git in the folder too.").font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+            }
+            .toggleStyle(.checkbox)
+            .disabled(prompt.madeFolder != nil)
             if let error = prompt.error {
                 Text(error)
                     .font(.system(size: 11))
@@ -181,12 +192,23 @@ struct NewWindowFolderName: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 8) {
+                if busy {
+                    ProgressView().controlSize(.small)
+                    Text("Making the GitHub repo…").font(.system(size: 11)).foregroundStyle(.secondary)
+                }
                 Spacer()
-                Button("Back") { prompt.back() }
-                Button("Create") { prompt.makeFolder() }
+                if prompt.madeFolder == nil {
+                    Button("Back") { prompt.back() }
+                    Button("Create") { prompt.makeFolder() }
+                } else if !busy {
+                    Button("Open Without It") { prompt.openMadeFolder() }
+                    Button("Try Again") { prompt.makeFolder() }
+                }
             }
         }
     }
+
+    private var busy: Bool { prompt.stage == .creating }
 }
 
 /// The question's text field, its symbol inside it.

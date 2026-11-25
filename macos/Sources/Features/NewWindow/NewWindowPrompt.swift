@@ -11,7 +11,7 @@ import SwiftUI
 /// outside any repo (a zone with no folder) starts on that list.
 @MainActor
 final class NewWindowPrompt: ObservableObject, Identifiable {
-    enum Stage: Equatable { case choosing, projects, naming, working }
+    enum Stage: Equatable { case choosing, projects, naming, creating, working }
 
     /// The repo the choices are about: the terminal's, or a project picked;
     /// nil until one is picked when the terminal isn't in a repo.
@@ -28,6 +28,12 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
     @Published private(set) var selected = 0
     /// A new folder's name, as typed.
     @Published var folderName = ""
+    /// Whether a new folder gets a git repo and a private GitHub repo too.
+    @Published var wantsGitHub = false
+    /// The new folder, made, while its GitHub repo isn't.
+    @Published private(set) var madeFolder: NewWindowProject?
+    /// Gives a folder its repos: why it couldn't, or nil.
+    private let makeRepo: @Sendable (String) -> NewProjectRepo.Failure?
     /// "window" or "card".
     let noun: String
     @Published private(set) var stage: Stage = .choosing
@@ -48,8 +54,11 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
 
     init(
         repo: NewWindowRepo?, projectsIn folder: String? = nil, worktreeAtOnce: Bool = false, window: NSWindow,
-        noun: String = "window", takesKeys: @escaping () -> Bool = { true }, finish: @escaping (String?) -> Void
+        noun: String = "window", takesKeys: @escaping () -> Bool = { true },
+        makeRepo: @escaping @Sendable (String) -> NewProjectRepo.Failure? = { NewProjectRepo.make(in: $0) },
+        finish: @escaping (String?) -> Void
     ) {
+        self.makeRepo = makeRepo
         self.worktreeAtOnce = worktreeAtOnce
         self.repo = repo
         self.start = repo
@@ -114,14 +123,36 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
         stage = .naming
     }
 
-    /// Makes the named folder and starts the terminal there. An error stays
-    /// on the card.
+    /// Makes the named folder, with its repos if asked for, and starts the
+    /// terminal there. An error stays on the card; once the folder is made,
+    /// this tries its repos again.
     func makeFolder() {
         guard stage == .naming else { return }
-        switch NewWindowProject.make(folderName, in: projectsFolder) {
-        case .success(let made): choose(made)
-        case .failure(let failure): error = failure.message
+        error = nil
+        let folder: NewWindowProject
+        if let madeFolder {
+            folder = madeFolder
+        } else {
+            switch NewWindowProject.make(folderName, in: projectsFolder) {
+            case .success(let made): folder = made
+            case .failure(let failure): return error = failure.message
+            }
         }
+        guard wantsGitHub else { return done(folder.path) }
+        madeFolder = folder
+        stage = .creating
+        Task { [makeRepo] in
+            // Off the main thread: GitHub takes a moment.
+            let failure = await Task.detached { makeRepo(folder.path) }.value
+            guard let failure else { return done(folder.path) }
+            error = failure.message
+            stage = .naming
+        }
+    }
+
+    /// Starts in the new folder, its GitHub repo not made.
+    func openMadeFolder() {
+        if stage == .naming, let madeFolder { done(madeFolder.path) }
     }
 
     /// Back from a name to the list, and from the list to the choices; with
@@ -129,6 +160,9 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
     func back() {
         error = nil
         if stage == .naming {
+            // A folder whose GitHub repo failed is there to pick.
+            projects = NewWindowProject.list(in: projectsFolder, leaving: start?.root)
+            madeFolder = nil
             stage = .projects
         } else if repo == nil {
             done(nil)
@@ -189,7 +223,7 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
             default: if escape { continueHere() }
             }
             return true
-        case .working:
+        case .creating, .working:
             return true
         }
     }
@@ -218,7 +252,7 @@ private struct NewWindowPromptCard: View {
         VStack(alignment: .leading, spacing: 14) {
             if let repo = prompt.repo, prompt.stage == .working, prompt.worktreeAtOnce {
                 making(repo)
-            } else if prompt.stage == .naming {
+            } else if prompt.stage == .naming || prompt.stage == .creating {
                 NewWindowFolderName(prompt: prompt)
             } else if let repo = prompt.repo, prompt.stage != .projects {
                 choosing(repo)
