@@ -2,15 +2,15 @@
 import AppKit
 import SwiftUI
 
-/// A project the new-window question's 3 offers: a repo beside the
-/// terminal's, or the home folder.
+/// A project the new-window question's 3 offers: a folder beside the
+/// terminal's repo, or the home folder.
 struct NewWindowProject: Equatable {
     let name: String
     let path: String
 
     var isHome: Bool { path == NSHomeDirectory() }
 
-    /// The repos in the folder holding `root` (`~/projectrepos` for
+    /// The folders in the folder holding `root` (`~/projectrepos` for
     /// `~/projectrepos/lostty`), `root` left out, the one used last first;
     /// then the home folder.
     static func list(near root: String) -> [NewWindowProject] {
@@ -29,91 +29,184 @@ struct NewWindowProject: Equatable {
         return files.fileExists(atPath: repos) ? repos : NSHomeDirectory()
     }
 
-    /// The repos in `parent`, `root` left out, the one used last first;
-    /// then the home folder.
+    /// The folders in `parent` (a new project's may not be a repo yet),
+    /// `root` left out, the one used last first; then the home folder.
     static func list(in parent: String, leaving root: String?) -> [NewWindowProject] {
-        let files = FileManager.default
-        let repos = ((try? files.contentsOfDirectory(atPath: parent)) ?? [])
+        let folders = ((try? FileManager.default.contentsOfDirectory(atPath: parent)) ?? [])
             .filter { !$0.hasPrefix(".") }
             .map { (parent as NSString).appendingPathComponent($0) }
-            .filter { $0 != root && files.fileExists(atPath: $0 + "/.git") }
+            .filter { $0 != root && isFolder($0) }
             .map { (path: $0, used: lastUsed($0)) }
             .sorted { $0.used > $1.used }
             .map { NewWindowProject(name: ($0.path as NSString).lastPathComponent, path: $0.path) }
-        return repos + [NewWindowProject(name: "Home folder", path: NSHomeDirectory())]
+        return folders + [NewWindowProject(name: "Home folder", path: NSHomeDirectory())]
     }
 
-    /// When git last touched the repo's index: a status, checkout or commit.
-    private static func lastUsed(_ repo: String) -> Date {
+    struct Failure: Error, Equatable { let message: String }
+
+    /// Makes the folder `name` in `parent`.
+    static func make(_ name: String, in parent: String) -> Result<NewWindowProject, Failure> {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.isEmpty { return .failure(Failure(message: "Type a name.")) }
+        // A hidden folder would never be listed, and "..", "a/b" go elsewhere.
+        if name.hasPrefix(".") || name.contains("/") {
+            return .failure(Failure(message: "A name can't start with a dot or have a slash."))
+        }
+        let path = (parent as NSString).appendingPathComponent(name)
+        if FileManager.default.fileExists(atPath: path) {
+            return .failure(Failure(message: "There's already a \u{201C}\(name)\u{201D} here."))
+        }
+        do {
+            try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: false)
+        } catch {
+            return .failure(Failure(message: error.localizedDescription))
+        }
+        return .success(NewWindowProject(name: name, path: path))
+    }
+
+    private static func isFolder(_ path: String) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
+    }
+
+    /// When git last touched a repo's index (a status, checkout or commit);
+    /// when another folder last changed.
+    private static func lastUsed(_ folder: String) -> Date {
         let files = FileManager.default
-        for path in [repo + "/.git/index", repo + "/.git"] {
+        for path in [folder + "/.git/index", folder + "/.git", folder] {
             if let date = (try? files.attributesOfItem(atPath: path))?[.modificationDate] as? Date { return date }
         }
         return .distantPast
     }
 }
 
-/// 3's list: a filter field over the projects, the selected one lit.
+/// 3's list: a search field over the folders, the selected one lit, and
+/// a new folder's row under them. The list shrinks on a short card, so the
+/// field and that row always show.
 struct NewWindowProjectList: View {
     @ObservedObject var prompt: NewWindowPrompt
     @FocusState private var fieldFocused: Bool
+
+    private static let rowHeight: CGFloat = 43
+    private static let rowSpacing: CGFloat = 2
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Which project?").font(.system(size: 15, weight: .semibold))
-                Text("Type to filter, ↑↓ to move, Return to pick, Esc to go back.")
+                Text("Type to search, ↑↓ to move, Return to pick, Esc to go back.")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
-            TextField("Filter", text: $prompt.query)
-                .textFieldStyle(.roundedBorder)
+            NewWindowField(symbol: "magnifyingglass", placeholder: "Search folders", text: $prompt.query)
                 .focused($fieldFocused)
                 .onSubmit { prompt.chooseSelected() }
                 .onAppear { DispatchQueue.main.async { fieldFocused = true } }
             let shown = prompt.shown
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(spacing: 2) {
-                        ForEach(Array(shown.enumerated()), id: \.element.path) { index, project in
-                            row(project, lit: index == prompt.selected).id(project.path)
+            if shown.isEmpty {
+                Text("No folder matches.").font(.system(size: 12)).foregroundStyle(.secondary)
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(spacing: Self.rowSpacing) {
+                            ForEach(Array(shown.enumerated()), id: \.element.path) { index, project in
+                                row(project.isHome ? "house" : "folder", project.name,
+                                    (project.path as NSString).abbreviatingWithTildeInPath,
+                                    lit: index == prompt.selected) { prompt.choose(project) }
+                                    .id(project.path)
+                            }
                         }
                     }
-                }
-                .frame(maxHeight: 300)
-                .fixedSize(horizontal: false, vertical: true)
-                .onChange(of: prompt.selected) { _, selected in
-                    if shown.indices.contains(selected) { proxy.scrollTo(shown[selected].path) }
+                    .frame(maxHeight: min(300, CGFloat(shown.count) * (Self.rowHeight + Self.rowSpacing)))
+                    .onChange(of: prompt.selected) { _, selected in
+                        if shown.indices.contains(selected) { proxy.scrollTo(shown[selected].path) }
+                    }
                 }
             }
-            if shown.isEmpty {
-                Text("No project matches.").font(.system(size: 12)).foregroundStyle(.secondary)
-            }
+            Divider()
+            row("folder.badge.plus", "New folder…", "In \(prompt.projectsFolderName)",
+                lit: prompt.selected == shown.count, prompt.nameFolder)
         }
     }
 
-    private func row(_ project: NewWindowProject, lit: Bool) -> some View {
-        Button { prompt.choose(project) } label: {
+    private func row(
+        _ symbol: String, _ title: String, _ detail: String, lit: Bool, _ action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: project.isHome ? "house" : "folder")
+                Image(systemName: symbol)
                     .frame(width: 18)
                     .foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(project.name).font(.system(size: 13, weight: .medium))
-                    Text((project.path as NSString).abbreviatingWithTildeInPath)
+                    Text(title).font(.system(size: 13, weight: .medium))
+                    Text(detail)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
+                .lineLimit(1)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .frame(height: Self.rowHeight)
             .background(
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(Color.primary.opacity(lit ? 0.12 : 0)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// A new folder's name, typed; Return makes it and starts the terminal there.
+struct NewWindowFolderName: View {
+    @ObservedObject var prompt: NewWindowPrompt
+    @FocusState private var fieldFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("New folder").font(.system(size: 15, weight: .semibold))
+                Text("In \(prompt.projectsFolderName). Return to make it, Esc to go back.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+            NewWindowField(symbol: "folder.badge.plus", placeholder: "Folder name", text: $prompt.folderName)
+                .focused($fieldFocused)
+                .onSubmit { prompt.makeFolder() }
+                .onAppear { DispatchQueue.main.async { fieldFocused = true } }
+            if let error = prompt.error {
+                Text(error)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color(red: 0.95, green: 0.33, blue: 0.30))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 8) {
+                Spacer()
+                Button("Back") { prompt.back() }
+                Button("Create") { prompt.makeFolder() }
+            }
+        }
+    }
+}
+
+/// The question's text field, its symbol inside it.
+private struct NewWindowField: View {
+    let symbol: String
+    let placeholder: String
+    @Binding var text: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol).foregroundStyle(.secondary)
+            TextField(placeholder, text: $text).textFieldStyle(.plain)
+        }
+        .font(.system(size: 13))
+        .padding(.horizontal, 10)
+        .frame(height: 32)
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(0.07)))
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.18), lineWidth: 1))
     }
 }
 #endif

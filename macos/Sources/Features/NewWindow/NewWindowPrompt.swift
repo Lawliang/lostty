@@ -5,24 +5,29 @@ import SwiftUI
 /// The question over a new window or canvas card from a repo: what's it
 /// for? Its keys are the question's while it shows (1, 2, 3, Return for a
 /// new worktree, Esc to go back or continue), so typing never reaches the
-/// terminal under it; ⌘ shortcuts still work. 3 lists the other projects
-/// beside this one: picking a repo asks the same about it. A terminal
+/// terminal under it; ⌘ shortcuts still work. 3 lists the other folders
+/// beside this one, and can make a new one: picking a repo asks the same
+/// about it, and any other folder starts the terminal there. A terminal
 /// outside any repo (a zone with no folder) starts on that list.
 @MainActor
 final class NewWindowPrompt: ObservableObject, Identifiable {
-    enum Stage: Equatable { case choosing, projects, working }
+    enum Stage: Equatable { case choosing, projects, naming, working }
 
     /// The repo the choices are about: the terminal's, or a project picked;
     /// nil until one is picked when the terminal isn't in a repo.
     @Published private(set) var repo: NewWindowRepo?
     /// The terminal's repo.
     private let start: NewWindowRepo?
-    /// The folder whose repos 3 lists.
+    /// The folder whose folders 3 lists, and a new one is made in.
     private let projectsFolder: String
-    /// The projects 3 lists, and the filter typed over them.
+    var projectsFolderName: String { (projectsFolder as NSString).abbreviatingWithTildeInPath }
+    /// The projects 3 lists, and the search typed over them.
     private(set) var projects: [NewWindowProject] = []
     @Published var query = "" { didSet { selected = 0 } }
+    /// Into `shown`; one past its end is the new folder's row.
     @Published private(set) var selected = 0
+    /// A new folder's name, as typed.
+    @Published var folderName = ""
     /// "window" or "card".
     let noun: String
     @Published private(set) var stage: Stage = .choosing
@@ -99,13 +104,37 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
 
     func chooseSelected() {
         let list = shown
-        if list.indices.contains(selected) { choose(list[selected]) }
+        if list.indices.contains(selected) { choose(list[selected]) } else { nameFolder() }
     }
 
-    /// Back to the choices; with no repo to choose about, the terminal
-    /// stays where it is.
+    /// Asks a new folder's name, starting from what was searched for.
+    func nameFolder() {
+        error = nil
+        folderName = query.trimmingCharacters(in: .whitespaces)
+        stage = .naming
+    }
+
+    /// Makes the named folder and starts the terminal there. An error stays
+    /// on the card.
+    func makeFolder() {
+        guard stage == .naming else { return }
+        switch NewWindowProject.make(folderName, in: projectsFolder) {
+        case .success(let made): choose(made)
+        case .failure(let failure): error = failure.message
+        }
+    }
+
+    /// Back from a name to the list, and from the list to the choices; with
+    /// no repo to choose about, the terminal stays where it is.
     func back() {
-        if repo == nil { done(nil) } else { stage = .choosing }
+        error = nil
+        if stage == .naming {
+            stage = .projects
+        } else if repo == nil {
+            done(nil)
+        } else {
+            stage = .choosing
+        }
     }
 
     /// Makes a worktree on a placeholder branch (`wt-3`), then starts the
@@ -141,14 +170,17 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
         let escape = event.keyCode == 53
         switch stage {
         case .projects:
-            // The filter field types and Return picks; arrows move, Esc goes back.
+            // The search field types and Return picks; arrows move, Esc goes back.
             switch event.keyCode {
-            case 125: selected = min(selected + 1, max(shown.count - 1, 0))
+            case 125: selected = min(selected + 1, shown.count)
             case 126: selected = max(selected - 1, 0)
             case 53: back()
             default: return false
             }
             return true
+        case .naming:
+            if escape { back() }
+            return escape
         case .choosing:
             switch event.charactersIgnoringModifiers {
             case "1": continueHere()
@@ -186,6 +218,8 @@ private struct NewWindowPromptCard: View {
         VStack(alignment: .leading, spacing: 14) {
             if let repo = prompt.repo, prompt.stage == .working, prompt.worktreeAtOnce {
                 making(repo)
+            } else if prompt.stage == .naming {
+                NewWindowFolderName(prompt: prompt)
             } else if let repo = prompt.repo, prompt.stage != .projects {
                 choosing(repo)
             } else {
@@ -224,7 +258,7 @@ private struct NewWindowPromptCard: View {
                     prompt.continueHere)
                 row("2 ↩", "arrow.triangle.branch", "Same project but new branch/worktree",
                     "Its own folder and branch, named once the work has a name.", prompt.newWorktree)
-                row("3", "folder.badge.plus", "Another project", "Pick one of your projects, or your home folder.",
+                row("3", "folder.badge.plus", "Another project", "Pick or make a folder, or your home folder.",
                     prompt.pickProject)
             }
             .disabled(prompt.stage == .working)

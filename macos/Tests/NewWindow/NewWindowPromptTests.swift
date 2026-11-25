@@ -67,17 +67,78 @@ struct NewWindowPromptTests {
             == (NSTemporaryDirectory() as NSString).deletingLastPathComponent)
     }
 
-    @Test func projectsAreTheReposBesideTheTerminalsMostRecentFirst() throws {
-        let files = FileManager.default
-        let dir = files.temporaryDirectory.appendingPathComponent("NewWindowProjects-\(UUID().uuidString)").path
-        defer { try? files.removeItem(atPath: dir) }
-        for (name, age) in [("old", 100.0), ("new", 10.0), ("here", 0.0)] {
-            try files.createDirectory(atPath: "\(dir)/\(name)/.git", withIntermediateDirectories: true)
-            try files.setAttributes([.modificationDate: Date().addingTimeInterval(-age)], ofItemAtPath: "\(dir)/\(name)/.git")
+    private func withFolder(_ test: (String) throws -> Void) throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("NewWindowProjects-\(UUID().uuidString)").path
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        try test(dir)
+    }
+
+    @Test func projectsAreTheFoldersBesideTheTerminalsMostRecentFirst() throws {
+        try withFolder { dir in
+            let files = FileManager.default
+            for (name, age) in [("old", 100.0), ("new", 10.0), ("here", 0.0)] {
+                try files.createDirectory(atPath: "\(dir)/\(name)/.git", withIntermediateDirectories: true)
+                try files.setAttributes(
+                    [.modificationDate: Date().addingTimeInterval(-age)], ofItemAtPath: "\(dir)/\(name)/.git")
+            }
+            // Not a repo, just made in Finder; a file and a hidden folder aren't projects.
+            try files.createDirectory(atPath: "\(dir)/friendgroup", withIntermediateDirectories: true)
+            try files.createDirectory(atPath: "\(dir)/.hidden", withIntermediateDirectories: true)
+            #expect(files.createFile(atPath: "\(dir)/notes.txt", contents: nil))
+            let names = NewWindowProject.list(near: "\(dir)/here").map(\.name)
+            #expect(names == ["friendgroup", "new", "old", "Home folder"])
         }
-        try files.createDirectory(atPath: "\(dir)/notes", withIntermediateDirectories: true)
-        let names = NewWindowProject.list(near: "\(dir)/here").map(\.name)
-        #expect(names == ["new", "old", "Home folder"])
+    }
+
+    @Test func aSearchThatFindsNothingNamesANewFolderAndStartsThere() throws {
+        try withFolder { dir in
+            var picked: String??
+            let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: makeWindow()) { picked = $0 }
+            prompt.query = "brand-new "
+            prompt.chooseSelected()
+            #expect(prompt.stage == .naming)
+            #expect(prompt.folderName == "brand-new")
+            prompt.makeFolder()
+            #expect(picked == .some("\(dir)/brand-new"))
+            #expect(NewWindowProject.list(in: dir, leaving: nil).map(\.name) == ["brand-new", "Home folder"])
+        }
+    }
+
+    @Test func aNewFoldersNameMustBeFreeAndPlain() throws {
+        try withFolder { dir in
+            try FileManager.default.createDirectory(atPath: "\(dir)/taken", withIntermediateDirectories: true)
+            var ended = false
+            let window = makeWindow()
+            let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: window) { _ in ended = true }
+            prompt.nameFolder()
+            for name in ["", "  ", "taken", "..", ".hidden", "a/b"] {
+                prompt.folderName = name
+                prompt.makeFolder()
+                #expect(prompt.error != nil, "\(name)")
+            }
+            #expect(!ended)
+            #expect(try FileManager.default.contentsOfDirectory(atPath: dir) == ["taken"])
+            prompt.back()
+            #expect(prompt.stage == .projects)
+            #expect(prompt.error == nil)
+        }
+    }
+
+    @Test func downPastTheLastFolderIsTheNewFolderRow() throws {
+        try withFolder { dir in
+            let window = makeWindow()
+            let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: window) { _ in }
+            for _ in 0..<3 {
+                #expect(prompt.take(NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "",
+                    isARepeat: false, keyCode: 125)!))
+            }
+            #expect(prompt.selected == prompt.shown.count)
+            prompt.chooseSelected()
+            #expect(prompt.stage == .naming)
+        }
     }
 
     @Test func anotherCardsQuestionLeavesTheKeysToTheFocusedCard() {
