@@ -2,6 +2,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const Allocator = std.mem.Allocator;
 const Action = @import("ghostty.zig").Action;
+const agent_out = @import("claude/agent_out.zig");
 const protocol = @import("claude/protocol.zig");
 const sleep = @import("claude/sleep.zig");
 const speak = @import("claude/speak.zig");
@@ -53,7 +54,8 @@ pub fn run(gpa: Allocator) !u8 {
     for (argv) |arg| args.append(alloc, arg) catch return 0;
     var state = protocol.stateFromArgs(args.items) orelse return 0;
     const pane = std.posix.getenv(protocol.surface_env) orelse return 0;
-    var detail: protocol.Detail = .{ .kind = protocol.kindFromArgs(args.items) };
+    const kind = protocol.kindFromArgs(args.items);
+    var detail: protocol.Detail = .{ .kind = kind };
     const tmux = std.posix.getenv("TMUX") != null;
     // A subagent or background task finishing is said first, then whatever
     // its stop or prompt means.
@@ -63,10 +65,17 @@ pub fn run(gpa: Allocator) !u8 {
         // zone's note comes with the zone's other agents as they are now,
         // and a conversation not yet told how to claim a feature is told.
         .busy => {
-            const input = hookInput(alloc);
+            const raw = rawInput(alloc);
+            const input = agent_out.normalize(alloc, kind, raw) catch return 0;
+            // agy runs this before each model call: after the turn's
+            // first, it only takes the handoff's directive.
+            if (kind == .agy and !agent_out.turnStart(raw)) {
+                speakTexts(alloc, kind, "PreInvocation", &.{take(alloc, pane, .say)});
+                return 0;
+            }
             const note = take(alloc, pane, .zone_say);
             const others = if (note != null) othersLine(alloc, pane, input) else null;
-            speakTexts(alloc, "UserPromptSubmit", &.{ take(alloc, pane, .say), note, others, claimOnce(alloc, pane, input) });
+            speakTexts(alloc, kind, "UserPromptSubmit", &.{ take(alloc, pane, .say), note, others, claimOnce(alloc, pane, input) });
             if (protocol.finishedTasks(alloc, input)) |ids| for (ids) |id| {
                 const seq = protocol.encodeSequence(alloc, .shell_done, .{ .shell = .{ .id = id } }, tmux) catch continue;
                 stopped = if (stopped) |first| std.mem.concat(alloc, u8, &.{ first, seq }) catch first else seq;
@@ -75,9 +84,9 @@ pub fn run(gpa: Allocator) !u8 {
         // After a tool call: speak the handoff's directive (Claude's own
         // calls, not a subagent's), and name a background shell it started.
         .done => {
-            const input = hookInput(alloc);
+            const input = hookInput(alloc, kind);
             if (speak.isSubagent(input)) return 0;
-            speakTexts(alloc, "PostToolUse", &.{ take(alloc, pane, .say), zoneAgents(alloc, pane, input) });
+            speakTexts(alloc, kind, "PostToolUse", &.{ take(alloc, pane, .say), zoneAgents(alloc, pane, input) });
             const shell = protocol.backgroundShell(alloc, input) orelse return 0;
             return say(alloc, protocol.encodeSequence(alloc, .shell, .{ .shell = shell }, tmux) catch null);
         },
@@ -86,20 +95,23 @@ pub fn run(gpa: Allocator) !u8 {
         // says it was cleared with none (the Mac disarms the pane). Any
         // other start says `start`: a sleeping pane's resume woke it.
         .start => {
-            const input = hookInput(alloc);
+            const input = hookInput(alloc, kind);
             const source = speak.sessionSource(input) orelse return 0;
             const cleared = std.mem.eql(u8, source, "clear");
             if (zone.briefsAt(source)) {
                 const handoff = if (cleared) take(alloc, pane, .start) else null;
-                speakTexts(alloc, "SessionStart", &.{ handoff, zoneBrief(alloc, pane, input) });
+                speakTexts(alloc, kind, "SessionStart", &.{ handoff, zoneBrief(alloc, pane, input) });
                 if (cleared) state = if (handoff != null) .fresh else .cleared;
             }
         },
         // A subagent starting, for the pane's list (Claude's own internal
         // agents aren't listed).
-        .subagent => detail.agent = protocol.subagent(alloc, hookInput(alloc)) orelse return 0,
+        .subagent => detail.agent = protocol.subagent(alloc, hookInput(alloc, kind)) orelse return 0,
         .idle, .resumed => {
-            const input = hookInput(alloc);
+            const raw = rawInput(alloc);
+            // An agy stop with background work still going isn't done yet.
+            if (kind == .agy and !agent_out.fullyIdle(raw)) return 0;
+            const input = agent_out.normalize(alloc, kind, raw) catch return 0;
             if (state == .resumed) if (protocol.subagent(alloc, input)) |agent| {
                 stopped = protocol.encodeSequence(alloc, .subagent_done, .{ .agent = agent }, tmux) catch null;
             };
@@ -109,9 +121,11 @@ pub fn run(gpa: Allocator) !u8 {
             detail.pending = protocol.pendingWork(input);
         },
         .tool => {
-            const input = hookInput(alloc);
+            const input = hookInput(alloc, kind);
             detail.action = protocol.action(alloc, input) orelse return 0;
-            holdMessage(alloc, pane, input, &detail);
+            // Only Claude has SendMessage, and an agy tool hook that
+            // prints anything but a decision fails the call.
+            if (kind == .claude) holdMessage(alloc, pane, input, &detail);
         },
         else => {},
     }
@@ -140,11 +154,11 @@ pub fn writeWhole(tty: std.fs.File, bytes: []const u8) !void {
     try tty.writeAll(bytes);
 }
 
-/// Prints `texts` as Claude Code's additionalContext for `event`, or
-/// nothing when there are none.
-fn speakTexts(alloc: Allocator, event: []const u8, texts: []const ?[]const u8) void {
+/// Prints `texts` as the agent's added context for `event`, or nothing
+/// when there are none.
+fn speakTexts(alloc: Allocator, kind: protocol.Kind, event: []const u8, texts: []const ?[]const u8) void {
     const text = (speak.join(alloc, texts) catch return) orelse return;
-    const out = speak.output(alloc, event, text) catch return;
+    const out = agent_out.context(alloc, kind, event, text) catch return;
     std.fs.File.stdout().writeAll(out) catch {};
 }
 
@@ -305,10 +319,15 @@ fn sessionsDir(alloc: Allocator) ?[]const u8 {
     return std.fs.path.join(alloc, &.{ home, ".claude", "sessions" }) catch null;
 }
 
+/// The hook's input, in Claude Code's shape whichever agent sent it.
+fn hookInput(alloc: Allocator, kind: protocol.Kind) std.json.Value {
+    return agent_out.normalize(alloc, kind, rawInput(alloc)) catch .null;
+}
+
 /// The hook input Claude Code writes to stdin, read and parsed once. With
 /// stdin a terminal (someone ran the command by hand), unreadable or not
 /// JSON it is `.null`: a payload with nothing in it.
-fn hookInput(alloc: Allocator) std.json.Value {
+fn rawInput(alloc: Allocator) std.json.Value {
     const stdin = std.fs.File.stdin();
     if (std.posix.isatty(stdin.handle)) return .null;
     var buf: [4096]u8 = undefined;
@@ -404,6 +423,7 @@ test "claude state: the kernel names the parent and terminal ps names" {
 }
 
 test {
+    _ = @import("claude/agent_out.zig");
     _ = @import("claude/protocol.zig");
     _ = @import("claude/sleep.zig");
     _ = @import("claude/speak.zig");
