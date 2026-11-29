@@ -53,7 +53,7 @@ pub fn run(gpa: Allocator) !u8 {
     for (argv) |arg| args.append(alloc, arg) catch return 0;
     var state = protocol.stateFromArgs(args.items) orelse return 0;
     const pane = std.posix.getenv(protocol.surface_env) orelse return 0;
-    var detail: protocol.Detail = .{};
+    var detail: protocol.Detail = .{ .kind = protocol.kindFromArgs(args.items) };
     const tmux = std.posix.getenv("TMUX") != null;
     // A subagent or background task finishing is said first, then whatever
     // its stop or prompt means.
