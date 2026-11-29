@@ -20,6 +20,17 @@ and `codex-cli` 0.160.1. Later tasks follow this file over the plan's samples.
   OAuth step ends in "token exchange failed". Runs after sign-in work without
   it.
 
+## What stage 1 does with these
+
+- Lostty owns one entry, `lostty`, in agy's hooks file, with four events:
+  SessionStart (the zone's brief), PreInvocation (busy on the turn's first
+  call, the handoff's directive on later ones), PreToolUse (the tool step,
+  printing nothing) and Stop (idle, only when `fullyIdle`).
+- `+claude-state` turns agy's input into Claude Code's shape
+  (`src/cli/claude/agent_out.zig`) and reads it as before.
+- Codex and Gemini get one more line after the zone's brief: they have no
+  SendMessage or ListAgents, and ask the owner to pass things on.
+
 ## agy hooks.json shape
 
 Global file: `~/.gemini/config/hooks.json` (verified: hooks there fire).
@@ -81,7 +92,10 @@ A shell command is `toolCall.name == "run_command"` with
 Order in one turn with one tool: SessionStart, PreInvocation (0),
 PreToolUse, PostToolUse, PostInvocation, PreInvocation (1), PostInvocation,
 Stop. So PreInvocation fires once per model call, not once per turn:
-`invocationNum == 0` marks the turn's start.
+`invocationNum == 0` marks the turn's start. It resets each turn: in an
+interactive session a second prompt's first PreInvocation is 0 again. So
+Lostty needs no marker file to tell a turn's first model call from later
+ones.
 
 ## agy output
 

@@ -100,7 +100,9 @@ pub fn run(gpa: Allocator) !u8 {
             const cleared = std.mem.eql(u8, source, "clear");
             if (zone.briefsAt(source)) {
                 const handoff = if (cleared) take(alloc, pane, .start) else null;
-                speakTexts(alloc, kind, "SessionStart", &.{ handoff, zoneBrief(alloc, pane, input) });
+                const brief = zoneBrief(alloc, pane, input);
+                const note: ?[]const u8 = if (brief != null and kind != .claude) zone.no_messaging else null;
+                speakTexts(alloc, kind, "SessionStart", &.{ handoff, brief, note });
                 if (cleared) state = if (handoff != null) .fresh else .cleared;
             }
         },
