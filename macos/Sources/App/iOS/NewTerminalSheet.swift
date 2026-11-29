@@ -171,6 +171,7 @@ enum AgentChoice {
         switch agent {
         case .claude: "asterisk"
         case .codex: "chevron.left.forwardslash.chevron.right"
+        case .agy: "sparkle"
         case nil: "terminal"
         }
     }

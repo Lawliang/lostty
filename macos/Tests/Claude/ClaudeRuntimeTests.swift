@@ -452,6 +452,9 @@ struct ClaudeRuntimeTests {
         #expect(ClaudeMessage.agentKind(#"{"v":1,"state":"idle","transcript":"/Users/me/.claude/projects/p/s.jsonl"}"#) == .claude)
         #expect(ClaudeMessage.agentKind(#"{"v":1,"state":"idle","transcript":"/Users/me/.codex/sessions/s.jsonl"}"#) == .codex)
         #expect(ClaudeMessage.agentKind(payload("idle")) == nil)
+        #expect(ClaudeMessage.agentKind(#"{"v":1,"state":"busy","kind":"agy"}"#) == .agy)
+        #expect(ClaudeMessage.agentKind(#"{"v":1,"state":"tool","action":"Echo hi","kind":"codex"}"#) == .codex)
+        #expect(ClaudeMessage.agentKind(#"{"v":1,"state":"tool","action":"x","kind":"nobody"}"#) == .claude)
     }
 
     @Test func aStopEndsTheRequestThatBeganAtItsPrompt() {

@@ -116,7 +116,9 @@ public final class RemoteConnection: @unchecked Sendable {
     public func agentModels(_ agent: TerminalAgent) async throws -> AgentModelList {
         let listed = TmuxRemote.parseAgentModels(
             String(buffer: try await client.executeCommand(TmuxRemote.agentModelsCommand(agent))), for: agent)
-        return listed.models.isEmpty ? AgentModelList(models: agent.fallbackModels, defaultModel: listed.defaultModel) : listed
+        guard listed.models.isEmpty else { return listed }
+        let fallback = agent.fallbackModels
+        return AgentModelList(models: fallback, defaultModel: listed.defaultModel ?? fallback.first { $0.id == agent.defaultModelID })
     }
 
     /// Folders below `path` (as `folder(at:)` takes it) named like

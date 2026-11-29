@@ -84,6 +84,8 @@ public struct NewTerminalRequest: Codable, Equatable, Sendable {
 public enum TerminalAgent: String, Codable, CaseIterable, Sendable {
     case claude
     case codex
+    /// The Antigravity CLI, which runs Gemini.
+    case agy
 
     /// What's typed to start it.
     public var command: String { rawValue }
@@ -92,6 +94,16 @@ public enum TerminalAgent: String, Codable, CaseIterable, Sendable {
         switch self {
         case .claude: "Claude"
         case .codex: "Codex"
+        case .agy: "Gemini"
+        }
+    }
+
+    /// The model Lostty starts it on when none is chosen. Gemini's own
+    /// default is an older model than Neon, its newest.
+    public var defaultModelID: String? {
+        switch self {
+        case .claude, .codex: nil
+        case .agy: "gemini-4-neon-medium"
         }
     }
 
@@ -112,6 +124,10 @@ public enum TerminalAgent: String, Codable, CaseIterable, Sendable {
             Option(id: "skipApprovals", name: "Skip Approvals and Sandbox", arguments: ["--dangerously-bypass-approvals-and-sandbox"]),
             Option(id: "search", name: "Web Search", arguments: ["--search"]),
         ]
+        case .agy: [
+            Option(id: "resume", name: "Resume Last Session", arguments: ["--continue"]),
+            Option(id: "skipApprovals", name: "Skip Approvals", arguments: ["--dangerously-skip-permissions"]),
+        ]
         }
     }
 
@@ -121,12 +137,18 @@ public enum TerminalAgent: String, Codable, CaseIterable, Sendable {
         switch self {
         case .claude: [AgentModel(id: "fable", name: "Fable"), AgentModel(id: "opus", name: "Opus"), AgentModel(id: "sonnet", name: "Sonnet")]
         case .codex: []
+        case .agy: [
+            AgentModel(id: "gemini-4-neon-medium", name: "Gemini 4 Neon (Medium)"),
+            AgentModel(id: "gemini-4-neon-high", name: "Gemini 4 Neon (High)"),
+            AgentModel(id: "gemini-4-neon-xhigh", name: "Gemini 4 Neon (XHigh)"),
+            AgentModel(id: "gemini-4-neon-low", name: "Gemini 4 Neon (Low)"),
+        ]
         }
     }
 
     var modelFlag: String {
         switch self {
-        case .claude: "--model"
+        case .claude, .agy: "--model"
         case .codex: "-m"
         }
     }
@@ -134,7 +156,7 @@ public enum TerminalAgent: String, Codable, CaseIterable, Sendable {
     /// The command with the options `chosen` (by id) that it has, then
     /// `model` (after the options: Codex's resume is a subcommand).
     public func commandLine(_ chosen: Set<String>, model: String? = nil) -> String {
-        let model = model.flatMap { AgentModel.isName($0) ? [modelFlag, $0] : nil } ?? []
+        let model = (model ?? defaultModelID).flatMap { AgentModel.isName($0) ? [modelFlag, $0] : nil } ?? []
         return ([command] + options.filter { chosen.contains($0.id) }.flatMap(\.arguments) + model).joined(separator: " ")
     }
 }
@@ -367,6 +389,8 @@ extension TmuxRemote {
     /// is the catalog's state.model). Codex keeps its list in
     /// ~/.codex/models_cache.json (those it lists in its picker; its default
     /// is config.toml's top-level model). Read with plutil, which macOS has.
+    /// Gemini's come from `agy models` (found in Homebrew's folder too, as
+    /// this runs without the owner's shell setup), under Lostty's default.
     public static func agentModelsCommand(_ agent: TerminalAgent) -> String {
         let find: String
         let models: String
@@ -381,6 +405,9 @@ extension TmuxRemote {
             id = "id"
             name = "name"
             byDefault = #"d=$(plutil -extract catalog.state.model raw -o - "$f" 2>/dev/null)"#
+        case .agy:
+            return #"a=$(command -v agy || echo /opt/homebrew/bin/agy); [ -x "$a" ] || exit 0;"#
+                + #" printf '#default\t%s\n' '\#(agent.defaultModelID ?? "")'; "$a" models 2>/dev/null; true"#
         case .codex:
             find = #"f="$HOME/.codex/models_cache.json""#
             models = "models"
