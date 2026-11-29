@@ -45,11 +45,16 @@ const claude_events = [_]Event{
     .{ .name = "SessionStart", .state = "start" },
 };
 
-/// Codex hook events (same hooks.json names). Codex has no session-end
-/// event (Lostty sees the process exit anyway), and PermissionRequest is
-/// left out: a hook there could count as an approval decision.
+/// Codex hook events (same hooks.json names), in the order they are
+/// written: Codex trusts a hook by its place in the file, so the order
+/// never changes. Lostty sees the process exit itself, and
+/// PermissionRequest is left out: a hook there could count as an approval
+/// decision.
 const codex_events = [_]Event{
+    .{ .name = "SessionStart", .state = "start" },
     .{ .name = "UserPromptSubmit", .state = "busy" },
+    .{ .name = "PreToolUse", .state = "tool" },
+    .{ .name = "PostToolUse", .state = "done" },
     .{ .name = "Stop", .state = "idle" },
 };
 
@@ -109,8 +114,11 @@ pub fn command(alloc: Allocator, agent: Agent, e: Event) Allocator.Error![]u8 {
     return switch (e.kind) {
         .state => std.fmt.allocPrint(
             alloc,
-            "[ -n \"$LOSTTY_SURFACE\" ] && [ -x \"$LOSTTY_BIN\" ] && \"$LOSTTY_BIN\" +claude-state {s}; exit 0",
-            .{e.state},
+            "[ -n \"$LOSTTY_SURFACE\" ] && [ -x \"$LOSTTY_BIN\" ] && \"$LOSTTY_BIN\" +claude-state {s}{s}; exit 0",
+            .{ e.state, switch (agent) {
+                .claude => "",
+                .codex => " --agent=codex",
+            } },
         ),
         .guard => alloc.dupe(u8, switch (agent) {
             .claude => guard_claude_command,
@@ -555,7 +563,7 @@ test "claude hooks: a user's own status line is kept" {
     try std.testing.expect(std.mem.indexOf(u8, out, "+claude-usage") == null);
 }
 
-test "codex hooks: install adds only the busy and idle events" {
+test "codex hooks: install adds its five events, each naming Codex" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -565,6 +573,9 @@ test "codex hooks: install adds only the busy and idle events" {
     const out = try stringify(a, root);
     try std.testing.expect(std.mem.indexOf(u8, out, "\"UserPromptSubmit\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, out, "\"Stop\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out, "+claude-state start --agent=codex; exit 0") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out, "+claude-state tool --agent=codex; exit 0") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out, "+claude-state done --agent=codex; exit 0") != null);
     try std.testing.expect(std.mem.indexOf(u8, out, "Notification") == null);
     try std.testing.expect(std.mem.indexOf(u8, out, "SessionEnd") == null);
     // PermissionRequest stays out: a hook there might count as an approval.
@@ -743,4 +754,41 @@ test "claude hooks: with coordination off, the guard hook is left out, and taken
         try std.testing.expect(std.mem.indexOf(u8, out, "+guard") == null);
         try std.testing.expect(std.mem.indexOf(u8, out, "+claude-state busy") != null);
     }
+}
+
+test "claude hooks: the state command is the one already installed" {
+    const a = std.testing.allocator;
+    const cmd = try command(a, .claude, .{ .name = "Stop", .state = "idle" });
+    defer a.free(cmd);
+    try std.testing.expectEqualStrings("[ -n \"$LOSTTY_SURFACE\" ] && [ -x \"$LOSTTY_BIN\" ] && \"$LOSTTY_BIN\" +claude-state idle; exit 0", cmd);
+}
+
+test "codex hooks: a two-event install from before is partial and gets replaced" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var root = try parseFixture(a,
+        \\{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"mine"}]},{"hooks":[{"type":"command","command":"[ -n \"$LOSTTY_SURFACE\" ] && [ -x \"$LOSTTY_BIN\" ] && \"$LOSTTY_BIN\" +claude-state idle; exit 0","timeout":5}]}]}}
+    );
+    try std.testing.expectEqual(Status.partial, try status(a, .codex, .off, root));
+    try std.testing.expect(try install(a, .codex, .off, &root));
+    try std.testing.expectEqual(Status.installed, try status(a, .codex, .off, root));
+    const stop = root.object.get("hooks").?.object.get("Stop").?.array.items;
+    try std.testing.expectEqual(@as(usize, 2), stop.len);
+    try std.testing.expectEqualStrings("mine", stop[0].object.get("hooks").?.array.items[0].object.get("command").?.string);
+    try std.testing.expect(!(try install(a, .codex, .off, &root)));
+}
+
+test "codex hooks: with coordination on, the state hook comes before the guard" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var root = try parseFixture(a, "{}");
+    try std.testing.expect(try install(a, .codex, .on, &root));
+    const pre = root.object.get("hooks").?.object.get("PreToolUse").?.array.items;
+    try std.testing.expectEqual(@as(usize, 2), pre.len);
+    const first = pre[0].object.get("hooks").?.array.items[0].object.get("command").?.string;
+    const second = pre[1].object.get("hooks").?.array.items[0].object.get("command").?.string;
+    try std.testing.expect(std.mem.indexOf(u8, first, "+claude-state tool --agent=codex") != null);
+    try std.testing.expect(std.mem.indexOf(u8, second, "+guard --agent=codex") != null);
 }
