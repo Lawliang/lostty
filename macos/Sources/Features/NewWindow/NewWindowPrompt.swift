@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import LosttyRemote
 import SwiftUI
 
 /// The question over a new window or canvas card from a repo: what's it
@@ -8,10 +9,13 @@ import SwiftUI
 /// terminal under it; ⌘ shortcuts still work. 3 lists the other folders
 /// beside this one, and can make a new one: picking a repo asks the same
 /// about it, and any other folder starts the terminal there. A terminal
-/// outside any repo (a zone with no folder) starts on that list.
+/// outside any repo (a zone with no folder) starts on that list. Last, it
+/// asks which agent starts in the terminal: 1 Claude, 2 Codex, 3 Gemini,
+/// or Esc for just a shell. A terminal with no project to ask about asks
+/// only that.
 @MainActor
 final class NewWindowPrompt: ObservableObject, Identifiable {
-    enum Stage: Equatable { case choosing, projects, naming, creating, working }
+    enum Stage: Equatable { case choosing, projects, naming, creating, working, agent }
 
     /// The repo the choices are about: the terminal's, or a project picked;
     /// nil until one is picked when the terminal isn't in a repo.
@@ -37,15 +41,15 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
     /// "window" or "card".
     let noun: String
     @Published private(set) var stage: Stage = .choosing
-    /// Whether the answer was a new worktree: its terminal starts Claude.
-    private(set) var madeWorktree = false
+    /// The folder picked, nil to keep the terminal's, while the agent is asked.
+    private var chosenFolder: String?
     /// A canvas card in a project's zone asks nothing: it makes a worktree
     /// at once, and with no project yet, once one is picked.
     let worktreeAtOnce: Bool
     @Published private(set) var error: String?
     /// Ends the question: the folder to start the terminal over in, or nil
-    /// to keep it.
-    private let finish: (String?) -> Void
+    /// to keep it, and the agent to start there, or nil for a shell.
+    private let finish: (String?, TerminalAgent?) -> Void
     private weak var window: NSWindow?
     /// Whether the question takes the window's keys now: a card's only
     /// while it's the focused card.
@@ -56,7 +60,7 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
         repo: NewWindowRepo?, projectsIn folder: String? = nil, worktreeAtOnce: Bool = false, window: NSWindow,
         noun: String = "window", takesKeys: @escaping () -> Bool = { true },
         makeRepo: @escaping @Sendable (String) -> NewProjectRepo.Failure? = { NewProjectRepo.make(in: $0) },
-        finish: @escaping (String?) -> Void
+        finish: @escaping (String?, TerminalAgent?) -> Void
     ) {
         self.makeRepo = makeRepo
         self.worktreeAtOnce = worktreeAtOnce
@@ -71,7 +75,24 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
             guard let self else { return event }
             return self.take(event) ? nil : event
         }
-        if repo == nil { pickProject() } else if worktreeAtOnce { newWorktree() }
+        if repo == nil && folder == nil {
+            stage = .agent
+        } else if repo == nil {
+            pickProject()
+        } else if worktreeAtOnce {
+            newWorktree()
+        }
+    }
+
+    /// The agents the last question offers, its keys 1, 2, 3 in this order.
+    static var agents: [TerminalAgent] { TerminalAgent.allCases }
+
+    /// Starts `agent` in the terminal, or nil for just a shell.
+    func pickAgent(_ agent: TerminalAgent?) {
+        guard stage == .agent else { return }
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        finish(chosenFolder, agent)
     }
 
     /// Whether the question took a key pressed in its window.
@@ -183,7 +204,6 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
             let made = await Task.detached { NewWindowRepo.addPlaceholderWorktree(repo) }.value
             switch made {
             case .success(let path):
-                madeWorktree = true
                 done(path)
             case .failure(let failure):
                 error = failure.message
@@ -192,10 +212,11 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
         }
     }
 
+    /// The folder is settled: next, which agent.
     private func done(_ folder: String?) {
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
-        finish(folder)
+        error = nil
+        chosenFolder = folder
+        stage = .agent
     }
 
     /// Whether the card took `event`.
@@ -221,6 +242,16 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
             case "2", "\r": newWorktree()
             case "3": pickProject()
             default: if escape { continueHere() }
+            }
+            return true
+        case .agent:
+            let agents = Self.agents
+            if escape {
+                pickAgent(nil)
+            } else if event.charactersIgnoringModifiers == "\r" {
+                pickAgent(agents.first)
+            } else if let number = event.charactersIgnoringModifiers.flatMap(Int.init), agents.indices.contains(number - 1) {
+                pickAgent(agents[number - 1])
             }
             return true
         case .creating, .working:
@@ -252,6 +283,8 @@ private struct NewWindowPromptCard: View {
         VStack(alignment: .leading, spacing: 14) {
             if let repo = prompt.repo, prompt.stage == .working, prompt.worktreeAtOnce {
                 making(repo)
+            } else if prompt.stage == .agent {
+                agentChoice
             } else if prompt.stage == .naming || prompt.stage == .creating {
                 NewWindowFolderName(prompt: prompt)
             } else if let repo = prompt.repo, prompt.stage != .projects {
@@ -273,11 +306,23 @@ private struct NewWindowPromptCard: View {
         .padding(16)
     }
 
+    /// Which agent starts in the terminal: one big symbol each.
+    private var agentChoice: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            header("Start which agent?", "Return for Claude, Esc for just a shell.")
+            HStack(spacing: 10) {
+                ForEach(Array(NewWindowPrompt.agents.enumerated()), id: \.element) { index, agent in
+                    NewWindowAgentButton(agent: agent, key: "\(index + 1)") { prompt.pickAgent(agent) }
+                }
+            }
+        }
+    }
+
     /// A project zone's card while its worktree is made.
     private func making(_ repo: NewWindowRepo) -> some View {
         HStack(spacing: 10) {
             ProgressView().controlSize(.small)
-            header("New worktree in \(repo.name)", "From its main branch, as just fetched. Claude starts in it.")
+            header("New worktree in \(repo.name)", "From its main branch, as just fetched.")
         }
     }
 
@@ -325,6 +370,69 @@ private struct NewWindowPromptCard: View {
         _ key: String, _ symbol: String, _ title: String, _ detail: String, _ action: @escaping () -> Void
     ) -> some View {
         NewWindowPromptRow(key: key, symbol: symbol, title: title, detail: detail, action: action)
+    }
+}
+
+/// One agent: its symbol, name and number key; lit on hover.
+private struct NewWindowAgentButton: View {
+    let agent: TerminalAgent
+    let key: String
+    let action: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                NewWindowAgentMark(agent: agent).frame(width: 34, height: 34)
+                Text(agent.name).font(.system(size: 13, weight: .medium))
+                Text(key)
+                    .font(ClaudeUsageFont.font(size: 11))
+                    .foregroundStyle(.secondary)
+                    .frame(minWidth: 20, minHeight: 20)
+                    .background(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.2), lineWidth: 1))
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.primary.opacity(hovered ? 0.1 : 0.04)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
+        .accessibilityLabel("Start \(agent.name)")
+    }
+}
+
+/// An agent's symbol in its own color: Claude's orange asterisk, Codex's
+/// code brackets, Gemini's blue sparkle.
+struct NewWindowAgentMark: View {
+    let agent: TerminalAgent
+
+    var body: some View {
+        Image(systemName: symbol)
+            .resizable()
+            .scaledToFit()
+            .fontWeight(.semibold)
+            .foregroundStyle(color)
+    }
+
+    private var symbol: String {
+        switch agent.rawValue {
+        case "claude": "asterisk"
+        case "codex": "chevron.left.forwardslash.chevron.right"
+        default: "sparkle"
+        }
+    }
+
+    private var color: Color {
+        switch agent.rawValue {
+        case "claude": Color(red: 0.85, green: 0.47, blue: 0.34)
+        case "codex": .primary
+        default: Color(red: 0.32, green: 0.55, blue: 0.98)
+        }
     }
 }
 

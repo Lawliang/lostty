@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import LosttyRemote
 import Testing
 @testable import Lostty
 
@@ -21,21 +22,21 @@ struct NewWindowPromptTests {
 
     @Test func aFocusedCardsQuestionTakesItsKeys() {
         let window = makeWindow()
-        let prompt = NewWindowPrompt(repo: repo, window: window, noun: "card", takesKeys: { true }) { _ in }
+        let prompt = NewWindowPrompt(repo: repo, window: window, noun: "card", takesKeys: { true }) { _, _ in }
         #expect(prompt.take(key("3", in: window)))
         #expect(prompt.stage == .projects)
     }
 
     @Test func returnMakesANewWorktree() {
         let window = makeWindow()
-        let prompt = NewWindowPrompt(repo: repo, window: window, noun: "window") { _ in }
+        let prompt = NewWindowPrompt(repo: repo, window: window, noun: "window") { _, _ in }
         #expect(prompt.take(key("\r", in: window)))
         #expect(prompt.stage == .working)
     }
 
     @Test func threeListsProjectsAndEscGoesBack() {
         let window = makeWindow()
-        let prompt = NewWindowPrompt(repo: repo, window: window, noun: "window") { _ in }
+        let prompt = NewWindowPrompt(repo: repo, window: window, noun: "window") { _, _ in }
         #expect(prompt.take(key("3", in: window)))
         #expect(prompt.stage == .projects)
         #expect(prompt.shown.last?.isHome == true)
@@ -48,17 +49,19 @@ struct NewWindowPromptTests {
     }
 
     @Test func aProjectZonesCardMakesItsWorktreeWithoutAsking() {
-        let prompt = NewWindowPrompt(repo: repo, worktreeAtOnce: true, window: makeWindow()) { _ in }
+        let prompt = NewWindowPrompt(repo: repo, worktreeAtOnce: true, window: makeWindow()) { _, _ in }
         #expect(prompt.stage == .working)
     }
 
     @Test func withNoRepoItStartsOnTheProjectsAndEscKeepsTheTerminal() {
         let window = makeWindow()
         var picked: String??
-        let prompt = NewWindowPrompt(repo: nil, projectsIn: "/nowhere", window: window) { picked = $0 }
+        let prompt = NewWindowPrompt(repo: nil, projectsIn: "/nowhere", window: window) { folder, _ in picked = folder }
         #expect(prompt.stage == .projects)
         #expect(prompt.shown.map(\.isHome) == [true])
         prompt.back()
+        #expect(prompt.stage == .agent)
+        prompt.pickAgent(nil)
         #expect(picked == .some(nil))
     }
 
@@ -94,12 +97,13 @@ struct NewWindowPromptTests {
     @Test func aSearchThatFindsNothingNamesANewFolderAndStartsThere() throws {
         try withFolder { dir in
             var picked: String??
-            let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: makeWindow()) { picked = $0 }
+            let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: makeWindow()) { folder, _ in picked = folder }
             prompt.query = "brand-new "
             prompt.chooseSelected()
             #expect(prompt.stage == .naming)
             #expect(prompt.folderName == "brand-new")
             prompt.makeFolder()
+            prompt.pickAgent(nil)
             #expect(picked == .some("\(dir)/brand-new"))
             #expect(NewWindowProject.list(in: dir, leaving: nil).map(\.name) == ["brand-new", "Home folder"])
         }
@@ -110,7 +114,7 @@ struct NewWindowPromptTests {
             try FileManager.default.createDirectory(atPath: "\(dir)/taken", withIntermediateDirectories: true)
             var ended = false
             let window = makeWindow()
-            let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: window) { _ in ended = true }
+            let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: window) { _, _ in ended = true }
             prompt.nameFolder()
             for name in ["", "  ", "taken", "..", ".hidden", "a/b"] {
                 prompt.folderName = name
@@ -134,10 +138,11 @@ struct NewWindowPromptTests {
             let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: makeWindow(), makeRepo: {
                 asked.folders.append($0)
                 return nil
-            }, finish: { picked = $0 })
+            }, finish: { folder, _ in picked = folder })
             prompt.nameFolder()
             prompt.folderName = "plain"
             prompt.makeFolder()
+            prompt.pickAgent(nil)
             #expect(picked == .some("\(dir)/plain"))
             #expect(asked.folders.isEmpty)
         }
@@ -152,7 +157,7 @@ struct NewWindowPromptTests {
         let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: makeWindow(), makeRepo: {
             asked.folders.append($0)
             return asked.folders.count == 1 ? .init(message: "offline") : nil
-        }, finish: { picked = $0 })
+        }, finish: { folder, _ in picked = folder })
         prompt.nameFolder()
         prompt.folderName = "app"
         prompt.wantsGitHub = true
@@ -163,7 +168,8 @@ struct NewWindowPromptTests {
         #expect(prompt.madeFolder?.path == "\(dir)/app")
         #expect(picked == nil)
         prompt.makeFolder()
-        while picked == nil { await Task.yield() }
+        while prompt.stage != .agent { await Task.yield() }
+        prompt.pickAgent(nil)
         #expect(picked == .some("\(dir)/app"))
         #expect(asked.folders == ["\(dir)/app", "\(dir)/app"])
     }
@@ -209,7 +215,7 @@ struct NewWindowPromptTests {
     @Test func downPastTheLastFolderIsTheNewFolderRow() throws {
         try withFolder { dir in
             let window = makeWindow()
-            let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: window) { _ in }
+            let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: window) { _, _ in }
             for _ in 0..<3 {
                 #expect(prompt.take(NSEvent.keyEvent(
                     with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
@@ -225,9 +231,40 @@ struct NewWindowPromptTests {
     @Test func anotherCardsQuestionLeavesTheKeysToTheFocusedCard() {
         let window = makeWindow()
         var picked: String??
-        let prompt = NewWindowPrompt(repo: repo, window: window, noun: "card", takesKeys: { false }) { picked = $0 }
+        let prompt = NewWindowPrompt(repo: repo, window: window, noun: "card", takesKeys: { false }) { folder, _ in picked = folder }
         #expect(!prompt.take(key("3", in: window)))
         #expect(picked == nil)
+    }
+
+    @Test func aNewTerminalAsksWhichAgentAndANumberStartsIt() {
+        let window = makeWindow()
+        var started: (folder: String?, agent: TerminalAgent?)?
+        let prompt = NewWindowPrompt(repo: repo, window: window) { started = ($0, $1) }
+        #expect(prompt.take(key("1", in: window)))
+        #expect(prompt.stage == .agent)
+        #expect(started == nil)
+        #expect(prompt.take(key("2", in: window)))
+        #expect(started?.folder == nil)
+        #expect(started?.agent == NewWindowPrompt.agents[1])
+    }
+
+    @Test func aTerminalWithNoProjectAsksOnlyTheAgentAndEscIsAShell() {
+        let window = makeWindow()
+        var started: (folder: String?, agent: TerminalAgent?)?
+        let prompt = NewWindowPrompt(repo: nil, window: window) { started = ($0, $1) }
+        #expect(prompt.stage == .agent)
+        #expect(prompt.take(key("9", in: window)))
+        #expect(started == nil)
+        #expect(prompt.take(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)!))
+        #expect(started != nil)
+        #expect(started?.agent == nil)
+    }
+
+    @Test func theAgentsAreClaudeFirstThenTheOthers() {
+        #expect(NewWindowPrompt.agents.first == .claude)
+        #expect(NewWindowPrompt.agents.contains(.codex))
     }
 }
 #endif
