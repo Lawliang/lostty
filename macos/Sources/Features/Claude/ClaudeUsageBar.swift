@@ -24,6 +24,7 @@ struct ClaudeUsageBar: View {
     @ObservedObject private var skins = SkinsRuntime.shared.manager
     @ObservedObject private var style = WindowStylePreferences.shared
     @ObservedObject private var sharpens = PaneSharpens.shared
+    @ObservedObject private var switches = ClaudeModelQueue.shared
     @State private var width: CGFloat = 0
     /// This bar's pane only: observing the monitor would redraw every
     /// card's bar whenever any pane's numbers moved.
@@ -89,12 +90,15 @@ struct ClaudeUsageBar: View {
     }
 
     private var modelName: String { pane.flatMap { usage.models[$0] } ?? "" }
+    /// The model a switch waits to change to.
+    private var nextModel: String? { pane.flatMap { switches.queued[$0]?.name } }
+    private var modelText: String { "✳ " + modelName + (nextModel.map { " → " + $0 } ?? "") }
 
     /// The meters' style at the bar's width, and whether the model fits.
     private var fit: (style: ClaudeUsageFit.Style, showsModel: Bool) {
         ClaudeUsageFit.fit(
             width: width,
-            model: modelName.isEmpty ? nil : ClaudeUsageFont.width("✳ " + modelName) + Self.sharpenSwitchWidth,
+            model: modelName.isEmpty ? nil : ClaudeUsageFont.width(modelText) + Self.sharpenSwitchWidth,
             meters: ClaudeUsageFit.styles.map(metersWidth))
     }
 
@@ -167,25 +171,34 @@ struct ClaudeUsageBar: View {
             : "Sharpen this terminal's prompts: a sloppy one is rewritten before Claude reads it.")
     }
 
-    /// Picks the pane's model (`ClaudeModelSwitch`); a beep when Claude
-    /// is busy or something is typed in its box.
+    /// Picks the pane's model (`ClaudeModelQueue`): at once when Claude
+    /// is free, else once its turn ends, shown as `Opus → Sonnet` till then.
     private var modelLabel: some View {
         Menu {
             ForEach(ClaudeModelSwitch.menuModels(), id: \.id) { choice in
                 Button {
-                    guard let pane, ClaudeModelSwitch.switchTo(choice, in: pane) else { return NSSound.beep() }
+                    if let pane { switches.pick(choice, in: pane, current: modelName) }
                 } label: {
-                    if choice.name == modelName { Label(choice.name, systemImage: "checkmark") } else { Text(choice.name) }
+                    if choice.name == (nextModel ?? modelName) {
+                        Label(choice.name, systemImage: "checkmark")
+                    } else {
+                        Text(choice.name)
+                    }
                 }
+            }
+            if let pane, let nextModel {
+                Divider()
+                Button("Don't Switch to \(nextModel)") { switches.cancel(pane) }
             }
         } label: {
             Text("✳ ").foregroundColor(Color(red: 0.85, green: 0.47, blue: 0.34))
                 + Text(modelName).foregroundColor(ink.opacity(0.6))
+                + Text(nextModel.map { " → " + $0 } ?? "").foregroundColor(ink.opacity(0.9))
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Switch model")
+        .help(nextModel.map { "Switches to \($0) when Claude finishes" } ?? "Switch model")
     }
 
     /// `Context ▓▓░░░░░░░░ 50K`, as `contextLine` draws it in `style`.

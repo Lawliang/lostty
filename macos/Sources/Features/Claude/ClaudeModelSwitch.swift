@@ -2,8 +2,8 @@
 import AppKit
 import LosttyRemote
 
-/// The bar's model menu: the models Claude Code's own picker lists, and
-/// `/model <id>` typed into the pane's idle Claude to switch.
+/// The bar's model menu: the models Claude Code's own picker lists.
+/// `ClaudeModelQueue` switches.
 enum ClaudeModelSwitch {
     static let catalogFolder = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".claude/cache/model-catalog")
@@ -49,18 +49,95 @@ enum ClaudeModelSwitch {
     private static func modified(_ url: URL) -> Date {
         (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
     }
+}
 
-    /// Types `/model <id>` into the pane's Claude; false, and nothing
-    /// typed, unless Claude waits with an empty input box.
-    @MainActor
-    static func switchTo(_ model: AgentModel, in pane: UUID) -> Bool {
-        guard AgentModel.isName(model.id), ClaudeRuntime.shared.phase(pane).isOff,
-              let view = PaneTyping.surface(pane) else { return false }
-        let pid = ProcessInfo.processInfo.processIdentifier
-        let session = CanvasController.shared
-            .flatMap { TmuxOwnership.showing(pane, ownedBy: pid, in: $0.tmuxSessions).first?.id }
-        guard TicketDelivery.input(in: TicketDelivery.screen(of: view, session: session)) == .empty else { return false }
-        return TicketDelivery.type("/model \(model.id)", into: view)
+/// Model switches picked in the bar, by pane. Each waits until the pane's
+/// Claude is idle with its input box showing, then types `/model <id>`.
+/// Text already in the box goes to Claude Code's stash (Ctrl+S) first,
+/// which puts it back in the box once the command is sent.
+@MainActor
+final class ClaudeModelQueue: ObservableObject {
+    struct Hands {
+        /// Whether the pane's Claude is idle; nil once the pane is gone.
+        var idle: (UUID) -> Bool?
+        var input: (UUID) -> TicketDelivery.Input
+        var stash: (UUID) -> Bool
+        var type: (UUID, String) -> Bool
+        var schedule: (TimeInterval, @escaping @MainActor () -> Void) -> Void
+    }
+
+    static let shared = ClaudeModelQueue(hands: .app)
+    /// How often a waiting switch looks again.
+    static let retry: TimeInterval = 1
+    /// From the stash to the command, so Claude Code empties the box first.
+    static let stashDelay: TimeInterval = 0.3
+
+    @Published private(set) var queued: [UUID: AgentModel] = [:]
+    private let hands: Hands
+    private var looking = false
+
+    init(hands: Hands) {
+        self.hands = hands
+    }
+
+    /// Switches the pane to `model` now, or once Claude is free; picking
+    /// the model it has drops a switch still waiting.
+    func pick(_ model: AgentModel, in pane: UUID, current: String) {
+        guard AgentModel.isName(model.id) else { return }
+        queued[pane] = model.name == current ? nil : model
+        trySwitches()
+    }
+
+    func cancel(_ pane: UUID) {
+        queued[pane] = nil
+    }
+
+    func trySwitches() {
+        for (pane, model) in queued {
+            guard let idle = hands.idle(pane) else {
+                queued[pane] = nil
+                continue
+            }
+            guard idle else { continue }
+            let command = "/model \(model.id)"
+            switch hands.input(pane) {
+            case .none:
+                continue
+            case .empty:
+                if hands.type(pane, command) { queued[pane] = nil }
+            case .typed:
+                guard hands.stash(pane) else { continue }
+                queued[pane] = nil
+                hands.schedule(Self.stashDelay) { [hands] in _ = hands.type(pane, command) }
+            }
+        }
+        guard !queued.isEmpty, !looking else { return }
+        looking = true
+        hands.schedule(Self.retry) { [weak self] in
+            self?.looking = false
+            self?.trySwitches()
+        }
+    }
+}
+
+@MainActor
+extension ClaudeModelQueue.Hands {
+    static var app: Self {
+        Self(
+            idle: { pane in PaneTyping.surface(pane).map { _ in ClaudeRuntime.shared.phase(pane).isOff } },
+            input: { pane in
+                guard let view = PaneTyping.surface(pane) else { return .none }
+                let pid = ProcessInfo.processInfo.processIdentifier
+                let session = CanvasController.shared
+                    .flatMap { TmuxOwnership.showing(pane, ownedBy: pid, in: $0.tmuxSessions).first?.id }
+                return TicketDelivery.input(in: TicketDelivery.screen(of: view, session: session))
+            },
+            // Ctrl+S as a key, the byte Claude Code reads as "stash".
+            stash: { pane in PaneTyping.surface(pane)?.surfaceModel?.perform(action: "text:\\x13") ?? false },
+            type: { pane, text in PaneTyping.surface(pane).map { TicketDelivery.type(text, into: $0) } ?? false },
+            schedule: { delay, work in
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { work() } }
+            })
     }
 }
 #endif
