@@ -33,6 +33,7 @@ pub fn normalize(alloc: Allocator, kind: Kind, root: Value) Allocator.Error!Valu
         .{ "transcriptPath", "transcript_path" },
         .{ "hookEventName", "hook_event_name" },
         .{ "cwd", "cwd" },
+        .{ "modelName", "model" },
     };
     for (renames) |r| if (root.object.get(r[0])) |v| try out.put(r[1], v);
     if (root.object.get("hookEventName")) |event| {
@@ -135,6 +136,16 @@ test "agent out: an agy start is a startup" {
         \\{"conversationId":"c1","hookEventName":"SessionStart"}
     ));
     try testing.expectEqualStrings("startup", speak.sessionSource(root).?);
+}
+
+test "agent out: an agy hook's model is its model" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const root = try normalize(a, .agy, protocol.parseInput(a,
+        \\{"hookEventName":"Stop","modelName":"gemini-4-neon-high"}
+    ));
+    try testing.expectEqualStrings("gemini-4-neon-high", protocol.model(root).?);
 }
 
 test "agent out: odd agy input names no tool, and other agents' input is untouched" {

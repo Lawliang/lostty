@@ -25,6 +25,7 @@ struct ClaudeUsageBar: View {
     @ObservedObject private var style = WindowStylePreferences.shared
     @ObservedObject private var sharpens = PaneSharpens.shared
     @ObservedObject private var switches = ClaudeModelQueue.shared
+    @ObservedObject private var agentModels = PaneAgentModels.shared
     @State private var width: CGFloat = 0
     /// This bar's pane only: observing the monitor would redraw every
     /// card's bar whenever any pane's numbers moved.
@@ -51,10 +52,12 @@ struct ClaudeUsageBar: View {
             HStack(spacing: 0) {
                 if !model.showsApps { meters(fit.style).transition(.opacity) }
                 Spacer(minLength: 0)
-                if hasSession, !model.showsApps, fit.showsModel {
-                    sharpenSwitch
-                        .transition(.opacity)
-                    modelLabel
+                if let agent, !model.showsApps, fit.showsModel {
+                    if agent == .claude {
+                        sharpenSwitch
+                            .transition(.opacity)
+                    }
+                    modelLabel(agent)
                         .padding(.trailing, ClaudeUsageFit.gap)
                         .transition(.opacity)
                 }
@@ -89,16 +92,30 @@ struct ClaudeUsageBar: View {
         .background(Color(nsColor: chrome))
     }
 
-    private var modelName: String { pane.flatMap { usage.models[$0] } ?? "" }
+    /// The pane's agent whose model the bar shows: Claude with a session,
+    /// else Codex or Gemini once their hooks named theirs.
+    private var agent: TerminalAgent? {
+        if hasSession { return .claude }
+        return pane.flatMap { agentModels.models[$0]?.agent }
+    }
+
+    private var modelName: String {
+        guard let pane else { return "" }
+        if hasSession { return usage.models[pane] ?? "" }
+        _ = agentModels.lists
+        return agentModels.models[pane].map(agentModels.name) ?? ""
+    }
+
     /// The model a switch waits to change to.
-    private var nextModel: String? { pane.flatMap { switches.queued[$0]?.name } }
+    private var nextModel: String? { pane.flatMap { switches.queued[$0]?.model.name } }
     private var modelText: String { "✳ " + modelName + (nextModel.map { " → " + $0 } ?? "") }
 
     /// The meters' style at the bar's width, and whether the model fits.
     private var fit: (style: ClaudeUsageFit.Style, showsModel: Bool) {
         ClaudeUsageFit.fit(
             width: width,
-            model: modelName.isEmpty ? nil : ClaudeUsageFont.width(modelText) + Self.sharpenSwitchWidth,
+            model: modelName.isEmpty ? nil
+                : ClaudeUsageFont.width(modelText) + (agent == .claude ? Self.sharpenSwitchWidth : 0),
             meters: ClaudeUsageFit.styles.map(metersWidth))
     }
 
@@ -171,13 +188,13 @@ struct ClaudeUsageBar: View {
             : "Sharpen this terminal's prompts: a sloppy one is rewritten before Claude reads it.")
     }
 
-    /// Picks the pane's model (`ClaudeModelQueue`): at once when Claude
+    /// Picks the pane's model (`ClaudeModelQueue`): at once when its agent
     /// is free, else once its turn ends, shown as `Opus → Sonnet` till then.
-    private var modelLabel: some View {
+    private func modelLabel(_ agent: TerminalAgent) -> some View {
         Menu {
-            ForEach(ClaudeModelSwitch.menuModels(), id: \.id) { choice in
+            ForEach(ClaudeModelSwitch.menuModels(for: agent), id: \.id) { choice in
                 Button {
-                    if let pane { switches.pick(choice, in: pane, current: modelName) }
+                    if let pane { switches.pick(choice, in: pane, agent: agent, current: modelName) }
                 } label: {
                     if choice.name == (nextModel ?? modelName) {
                         Label(choice.name, systemImage: "checkmark")
@@ -191,14 +208,23 @@ struct ClaudeUsageBar: View {
                 Button("Don't Switch to \(nextModel)") { switches.cancel(pane) }
             }
         } label: {
-            Text("✳ ").foregroundColor(Color(red: 0.85, green: 0.47, blue: 0.34))
+            Self.mark(agent)
                 + Text(modelName).foregroundColor(ink.opacity(0.6))
                 + Text(nextModel.map { " → " + $0 } ?? "").foregroundColor(ink.opacity(0.9))
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help(nextModel.map { "Switches to \($0) when Claude finishes" } ?? "Switch model")
+        .help(nextModel.map { "Switches to \($0) when \(agent.name) finishes" } ?? "Switch model")
+    }
+
+    /// The agent's mark before its model: Claude's ✳, Codex's </>, Gemini's ✦.
+    private static func mark(_ agent: TerminalAgent) -> Text {
+        switch agent {
+        case .claude: Text("✳ ").foregroundColor(Color(red: 0.85, green: 0.47, blue: 0.34))
+        case .codex: Text(Image(systemName: "chevron.left.forwardslash.chevron.right")) + Text(" ")
+        case .agy: Text("✦ ").foregroundColor(Color(red: 0.32, green: 0.55, blue: 0.98))
+        }
     }
 
     /// `Context ▓▓░░░░░░░░ 50K`, as `contextLine` draws it in `style`.

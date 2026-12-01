@@ -1,5 +1,6 @@
 #if os(macOS)
 import Foundation
+import LosttyRemote
 
 enum ClaudeConstants {
     /// The user var `+claude-state` sets (spec §2.1).
@@ -96,6 +97,11 @@ enum ClaudeMessage {
         default:
             return nil
         }
+    }
+
+    /// Codex's or Gemini's model (`"model"`), which their hooks name.
+    static func model(_ value: String) -> String? {
+        (object(value)?["model"] as? String).flatMap { AgentModel.isName($0) ? $0 : nil }
     }
 
     /// `{"v":1,"state":"fresh"}`: a fresh window's start hook took the

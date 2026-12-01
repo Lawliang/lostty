@@ -72,6 +72,9 @@ pub const Detail = struct {
     /// Which coding agent's hook this is. Left out of the message for
     /// Claude, so its messages stay as they were.
     kind: ?Kind = null,
+    /// Codex's and Gemini's model id, which every hook names, for the
+    /// bar's model menu. Claude's comes with its usage report instead.
+    model: ?[]const u8 = null,
 };
 
 /// The coding agents whose hooks call `+claude-state`.
@@ -167,6 +170,16 @@ pub fn transcriptPath(root: std.json.Value) ?[]const u8 {
     if (!std.mem.eql(u8, event, "Stop") and !std.mem.eql(u8, event, "Notification")) return null;
     const path = textField(root, "transcript_path") orelse return null;
     return if (path.len > transcript_max) null else path;
+}
+
+/// The model the hook input names (`model`), as a model name may be
+/// spelled; null for anything else.
+pub fn model(root: std.json.Value) ?[]const u8 {
+    if (root != .object) return null;
+    const name = stringField(root, "model") orelse return null;
+    if (name.len == 0 or name.len > 80) return null;
+    for (name) |c| if (!std.ascii.isAlphanumeric(c) and std.mem.indexOfScalar(u8, "-._:[]", c) == null) return null;
+    return name;
 }
 
 /// The subagent a SubagentStart or SubagentStop hook fires for. Its
@@ -476,6 +489,7 @@ fn encodeJson(alloc: Allocator, state: State, detail: Detail) ![]u8 {
         .shell = detail.shell,
         .pending = detail.pending,
         .kind = if (detail.kind) |k| (if (k == .claude) null else @as(?[]const u8, @tagName(k))) else null,
+        .model = detail.model,
     }, .{ .emit_null_optional_fields = false });
 }
 
@@ -937,6 +951,19 @@ test "claude protocol: kindFromArgs" {
     try std.testing.expectEqual(Kind.claude, kindFromArgs(&.{ "lostty", "+claude-state", "busy" }));
     try std.testing.expectEqual(Kind.claude, kindFromArgs(&.{ "lostty", "+claude-state", "busy", "--agent=bogus" }));
     try std.testing.expectEqual(Kind.claude, kindFromArgs(&.{ "--agent=codex", "+claude-state", "busy" }));
+}
+
+test "claude protocol: a model id is read, and odd ones are dropped" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqualStrings("gpt-6.1-sol", model(parseInput(a, "{\"model\":\"gpt-6.1-sol\"}")).?);
+    try std.testing.expect(model(parseInput(a, "{\"model\":\"a b\"}")) == null);
+    try std.testing.expect(model(parseInput(a, "{\"model\":7}")) == null);
+    try std.testing.expect(model(parseInput(a, "{}")) == null);
+    const json = try encodeJson(std.testing.allocator, .idle, .{ .kind = .codex, .model = "gpt-6.1-sol" });
+    defer std.testing.allocator.free(json);
+    try std.testing.expect(std.mem.indexOf(u8, json, "\"model\":\"gpt-6.1-sol\"") != null);
 }
 
 test "claude protocol: the message carries the agent kind, except Claude's" {
