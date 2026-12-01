@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Opens a new, visible Lostty window in a folder and starts Claude there with a directive as its first message.
 #
-#   open-lostty.sh <folder> <directive-file> [--agent claude|none]
+#   open-lostty.sh <folder> <directive-file> [--agent claude|codex|gemini|none]
 #
 # 1. Asks Lostty for a window (the @lostty_new_<id> request). 2. If Lostty doesn't answer in 15 s, opens the folder
 # with Lostty instead (`open -a`). 3. Checks a window really shows the new session (attached), else kills the session
@@ -13,7 +13,7 @@ set -u
 folder=${1:-} directive=${2:-} agent=claude
 [[ ${3:-} == --agent ]] && agent=${4:-claude}
 [[ -n $folder && -d $folder && -n $directive && -f $directive ]] || {
-  echo "usage: open-lostty.sh <existing folder> <directive file> [--agent claude|none]" >&2; exit 2; }
+  echo "usage: open-lostty.sh <existing folder> <directive file> [--agent claude|codex|gemini|none]" >&2; exit 2; }
 folder=${folder:A}
 tmux=(/opt/homebrew/bin/tmux -u -L lostty -f /dev/null)
 app=/Applications/Lostty.app
@@ -77,8 +77,10 @@ $tmux set-option -t "$session" @lostty_label "$name" \; wait-for -S lostty-chang
 
 # 4. Start the agent with the directive as its first message, once the shell is up.
 perl -e 'select(undef,undef,undef,1.5)'
-if [[ $agent == claude ]]; then
-  $tmux send-keys -t "$session" -l "claude \"\$(cat '$store/$id.txt')\""
+if [[ $agent == claude || $agent == codex ]]; then
+  $tmux send-keys -t "$session" -l "$agent \"\$(cat '$store/$id.txt')\""
+elif [[ $agent == gemini ]]; then
+  $tmux send-keys -t "$session" -l "agy --model gemini-4-neon-medium -i \"\$(cat '$store/$id.txt')\""
 else
   $tmux send-keys -t "$session" -l "cat '$store/$id.txt'"
 fi

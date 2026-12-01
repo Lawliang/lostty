@@ -68,6 +68,17 @@ struct AgentRecipeTests {
         #expect(recipe.fileText(context: [], message: "TB-7") == "Check it.\n\nTB-7")
     }
 
+    @Test func geminiStartsOnNeonWithItsPromptAsItsFirstMessage() throws {
+        let recipe = try #require(AgentRecipe.parse("---\nagent: gemini\n---\n\nCheck it.", fallbackName: "checker"))
+        #expect(recipe.agent == .agy)
+        #expect(recipe.commandLine(file: "/tmp/v.md", name: "Checker", message: "TB-7")
+            == #"agy --model gemini-4-neon-medium -i "$(cat /tmp/v.md)""#)
+        #expect(recipe.fileText(context: [], message: "TB-7") == "Check it.\n\nTB-7")
+        var high = recipe
+        high.model = "gemini-4-neon-high"
+        #expect(high.commandLine(file: "/tmp/v.md", name: "Checker", message: nil) == #"agy --model gemini-4-neon-high -i "$(cat /tmp/v.md)""#)
+    }
+
     @Test func anAgentRequestReadsOpenAndReportOnly() {
         #expect(AgentRequest(json: #"["open","Worker","","Login","tb-7"]"#)
             == .open(agent: "Worker", message: nil, feature: "Login", branch: "tb-7"))

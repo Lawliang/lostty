@@ -77,12 +77,14 @@ enum ClaudeMessage {
         return path
     }
 
-    /// Which agent sent this, when the message says: only Claude's hooks
+    /// Which agent sent this. Codex's and Gemini's hooks say so (`kind`).
+    /// Otherwise, as from hooks installed before they did: only Claude's
     /// send `tool`, `agents` and `resumed`, and an `idle` names its
     /// transcript, which lives under the agent's own folder. Nil when it
-    /// can't tell (a `busy` comes from either).
+    /// can't tell (such a `busy` comes from either).
     static func agentKind(_ value: String) -> HookAgent? {
         guard let object = object(value), let state = object["state"] as? String else { return nil }
+        if let kind = (object["kind"] as? String).flatMap(HookAgent.init(rawValue:)) { return kind }
         switch state {
         case "tool", "agents", "resumed":
             return .claude

@@ -29,24 +29,26 @@ pub const Outcome = union(enum) {
 
 const usage =
     \\usage: +claude-hooks install   add Lostty's hooks to ~/.claude/settings.json
-    \\                               (and ~/.codex/hooks.json when Codex is installed),
+    \\                               (~/.codex/hooks.json when Codex is installed,
+    \\                               ~/.gemini/config/hooks.json when Antigravity is),
     \\                               and its lostty-* skills to the skills folder
     \\       +claude-hooks remove    take them out again
     \\       +claude-hooks status    installed | partial | not-installed | unreadable
     \\       +claude-hooks preview   print the JSON that install adds
     \\
-    \\Add --agent=claude or --agent=codex to act on just one of them.
+    \\Add --agent=claude, --agent=codex or --agent=agy to act on just one of them.
     \\
 ;
 
 /// The `claude-hooks` command installs, removes or reports Lostty's hooks
 /// for Claude Code (`~/.claude/settings.json`) and, when `~/.codex` exists,
-/// for Codex (`~/.codex/hooks.json`): `+claude-hooks install`,
+/// for Codex (`~/.codex/hooks.json`), and when `~/.gemini` exists, for the
+/// Antigravity CLI (`~/.gemini/config/hooks.json`): `+claude-hooks install`,
 /// `+claude-hooks remove`, `+claude-hooks status` or `+claude-hooks preview`.
 /// It backs each file up (`<file>.lostty-backup`) before changing it, never
 /// touches a file it cannot parse, and only edits Lostty's own entries.
 /// Lostty's skills go in and out with the hooks (`~/.claude/skills`,
-/// `~/.codex/skills`), and count toward the status.
+/// `~/.codex/skills`, `~/.gemini/config/skills`), and count toward the status.
 pub fn run(gpa: Allocator) !u8 {
     var arena_state = std.heap.ArenaAllocator.init(gpa);
     defer arena_state.deinit();
@@ -77,10 +79,10 @@ pub fn run(gpa: Allocator) !u8 {
     };
     // Lostty's agent coordination adds its hooks only when it's turned on.
     const coordination: hooks.Coordination = if (guard_config.Config.load(alloc, home).enabled()) .on else .off;
-    // Claude always; Codex only when it is installed (~/.codex exists).
     var targets: std.ArrayList(Target) = .empty;
-    // With --agent, only that agent; otherwise Claude, plus Codex when
-    // it is installed.
+    // With --agent, only that agent; otherwise Claude, plus Codex
+    // (~/.codex exists) and the Antigravity CLI (~/.gemini exists) when
+    // they are installed.
     if (args.agent == null or args.agent == .claude) {
         try targets.append(alloc, .{
             .agent = .claude,
@@ -94,6 +96,14 @@ pub fn run(gpa: Allocator) !u8 {
             .agent = .codex,
             .path = try std.fs.path.join(alloc, &.{ codex_dir, "hooks.json" }),
             .skills = try std.fs.path.join(alloc, &.{ codex_dir, "skills" }),
+        });
+    }
+    const gemini_dir = try std.fs.path.join(alloc, &.{ home, ".gemini" });
+    if (args.agent == .agy or (args.agent == null and if (std.fs.cwd().access(gemini_dir, .{})) |_| true else |_| false)) {
+        try targets.append(alloc, .{
+            .agent = .agy,
+            .path = try std.fs.path.join(alloc, &.{ gemini_dir, "config", "hooks.json" }),
+            .skills = try std.fs.path.join(alloc, &.{ gemini_dir, "config", "skills" }),
         });
     }
     // The app's bundled skills; without them (a bare CLI build) only the
@@ -174,7 +184,7 @@ fn applySkills(alloc: Allocator, src: std.fs.Dir, path: []const u8, op: Op) !boo
 
 pub const Args = struct { op: Op, agent: ?hooks.Agent };
 
-/// `+claude-hooks <op> [--agent=claude|codex]`; null on anything else.
+/// `+claude-hooks <op> [--agent=claude|codex|agy]`; null on anything else.
 pub fn parseArgs(argv: []const []const u8) ?Args {
     for (argv, 0..) |arg, i| {
         if (!std.mem.eql(u8, arg, "+claude-hooks")) continue;
@@ -238,7 +248,7 @@ pub fn applyAt(alloc: Allocator, path: []const u8, op: Op, agent: hooks.Agent, c
 
     const changed = (switch (op) {
         .install => hooks.install(alloc, agent, c, &root),
-        .remove => hooks.remove(&root),
+        .remove => hooks.remove(agent, &root),
         .status, .preview => unreachable,
     }) catch |err| switch (err) {
         error.Malformed => return .{ .failed = "settings file has an unexpected hooks layout; left untouched" },
@@ -421,6 +431,7 @@ test "claude hooks file: parseArgs reads the op and an optional agent" {
     try t.expectEqual(Args{ .op = .install, .agent = null }, parseArgs(&.{ "/x/ghostty", "+claude-hooks", "install" }).?);
     try t.expectEqual(Args{ .op = .status, .agent = .codex }, parseArgs(&.{ "/x/ghostty", "+claude-hooks", "status", "--agent=codex" }).?);
     try t.expectEqual(Args{ .op = .install, .agent = .claude }, parseArgs(&.{ "/x/ghostty", "+claude-hooks", "install", "--agent=claude" }).?);
+    try t.expectEqual(Args{ .op = .remove, .agent = .agy }, parseArgs(&.{ "/x/ghostty", "+claude-hooks", "remove", "--agent=agy" }).?);
     try t.expect(parseArgs(&.{ "/x/ghostty", "+claude-hooks", "install", "--agent=gemini" }) == null);
     try t.expect(parseArgs(&.{ "/x/ghostty", "+claude-hooks", "bogus" }) == null);
     try t.expect(parseArgs(&.{ "/x/ghostty", "+claude-hooks" }) == null);
@@ -433,6 +444,24 @@ test "claude hooks file: combine two agents' states" {
     try t.expectEqual(hooks.Status.partial, combine(.installed, .not_installed));
     try t.expectEqual(hooks.Status.partial, combine(.partial, .installed));
     try t.expectEqual(hooks.Status.unreadable, combine(.installed, .unreadable));
+}
+
+test "claude hooks file: agy install writes its entry beside the owner's" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(.{ .sub_path = "hooks.json", .data = "{\"mine\":{\"Stop\":[{\"command\":\"say done\"}]}}" });
+    const path = try tmpPath(alloc, tmp, "hooks.json");
+    try std.testing.expect((try applyAt(alloc, path, .install, .agy, .off)).changed);
+    try std.testing.expectEqual(hooks.Status.installed, (try applyAt(alloc, path, .status, .agy, .off)).status);
+    const written = try readAll(alloc, path);
+    try std.testing.expect(std.mem.indexOf(u8, written, "\"mine\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, written, "+claude-state busy --agent=agy") != null);
+    try std.testing.expect(!(try applyAt(alloc, path, .install, .agy, .off)).changed);
+    try std.testing.expect((try applyAt(alloc, path, .remove, .agy, .off)).changed);
+    try std.testing.expectEqual(hooks.Status.not_installed, (try applyAt(alloc, path, .status, .agy, .off)).status);
 }
 
 test "claude hooks file: codex install writes hooks.json with its events" {

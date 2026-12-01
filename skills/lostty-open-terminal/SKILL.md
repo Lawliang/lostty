@@ -16,14 +16,15 @@ window. This skill opens one and hands it its first message.
 2. **Write the directive to a file**, in your scratchpad. Make it self-contained: what to do and why, what's done
    already, where the code is, and what not to touch. The new session has none of your context.
 3. **Run the script** in this skill's folder (`~/.claude/skills/lostty-open-terminal/`, or
-   `~/.codex/skills/lostty-open-terminal/` under Codex):
+   `~/.codex/skills/lostty-open-terminal/` under Codex, `~/.gemini/config/skills/lostty-open-terminal/` under
+   Gemini):
 
        ~/.claude/skills/lostty-open-terminal/open-lostty.sh <folder> <directive file>
 
    It prints `window: <session id> <name>` once a window shows the session and Claude has started with the
    directive. Run from a card on Lostty's canvas, the new terminal opens as a card beside yours, in your zone
-   (which grows to hold it), instead of in a window of its own. `--agent none` opens the window and prints
-   the directive instead of starting Claude.
+   (which grows to hold it), instead of in a window of its own. `--agent codex` or `--agent gemini` starts that agent
+   instead of Claude (Gemini on Neon), and `--agent none` opens the window and prints the directive.
 4. **Tell the owner** a window opened, its folder, and what you asked it to do. To check on it later, read it:
    `tmux -L lostty capture-pane -p -t '<session id>'`.
 

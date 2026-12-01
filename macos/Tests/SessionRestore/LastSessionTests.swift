@@ -19,6 +19,14 @@ struct PaneConversationTests {
         #expect(conversation?.resumeCommand == "codex resume \(id)")
     }
 
+    @Test func geminisConversationFolderIsItsID() {
+        let path = "/Users/me/.gemini/antigravity-cli/brain/\(id)/.system_generated/logs/transcript_full.jsonl"
+        let conversation = PaneConversation.from(transcript: path)
+        #expect(conversation == PaneConversation(agent: "agy", id: id))
+        #expect(conversation?.resumeCommand == "agy --conversation \(id)")
+        #expect(PaneConversation.from(transcript: "/Users/me/.gemini/antigravity-cli/brain/a;rm -rf ~/logs/transcript.jsonl") == nil)
+    }
+
     @Test func anythingElseIsNoConversation() {
         #expect(PaneConversation.from(transcript: "/tmp/\(id).jsonl") == nil)
         #expect(PaneConversation.from(transcript: "/Users/me/.claude/projects/x/notes.jsonl") == nil)

@@ -22,7 +22,7 @@ pub const Event = struct {
 };
 
 /// The coding agents whose hook files Lostty edits.
-pub const Agent = enum { claude, codex };
+pub const Agent = enum { claude, codex, agy };
 
 /// Claude Code hook events and the `+claude-state` each one sends. Stop,
 /// SubagentStop and Notification are refined from the hook input
@@ -45,13 +45,33 @@ const claude_events = [_]Event{
     .{ .name = "SessionStart", .state = "start" },
 };
 
-/// Codex hook events (same hooks.json names). Codex has no session-end
-/// event (Lostty sees the process exit anyway), and PermissionRequest is
-/// left out: a hook there could count as an approval decision.
+/// Codex hook events (same hooks.json names), in the order they are
+/// written: Codex trusts a hook by its place in the file, so the order
+/// never changes. Lostty sees the process exit itself, and
+/// PermissionRequest is left out: a hook there could count as an approval
+/// decision.
 const codex_events = [_]Event{
+    .{ .name = "SessionStart", .state = "start" },
     .{ .name = "UserPromptSubmit", .state = "busy" },
+    .{ .name = "PreToolUse", .state = "tool" },
+    .{ .name = "PostToolUse", .state = "done" },
     .{ .name = "Stop", .state = "idle" },
 };
+
+/// Antigravity CLI (`agy`, Gemini) hook events. PreInvocation runs before
+/// every model call: the turn's first says `busy`, later ones take what's
+/// queued, as Claude's PostToolUse does (`+claude-state` tells them apart).
+/// There is no guard for agy, with or without coordination.
+const agy_events = [_]Event{
+    .{ .name = "SessionStart", .state = "start" },
+    .{ .name = "PreInvocation", .state = "busy" },
+    .{ .name = "PreToolUse", .state = "tool" },
+    .{ .name = "Stop", .state = "idle" },
+};
+
+/// The name of Lostty's entry in agy's hooks.json, whose top-level keys
+/// are hook names. Lostty owns the whole entry.
+pub const agy_entry = "lostty";
 
 /// Whether Lostty's agent coordination is on: `"enabled": true` in
 /// `~/.config/lostty/guard.json` (guard/config.zig). Off, the hooks are
@@ -72,10 +92,12 @@ pub fn eventsFor(agent: Agent, c: Coordination) []const Event {
         .off => switch (agent) {
             .claude => &claude_events,
             .codex => &codex_events,
+            .agy => &agy_events,
         },
         .on => switch (agent) {
             .claude => &claude_coordination_events,
             .codex => &codex_coordination_events,
+            .agy => &agy_events,
         },
     };
 }
@@ -109,12 +131,17 @@ pub fn command(alloc: Allocator, agent: Agent, e: Event) Allocator.Error![]u8 {
     return switch (e.kind) {
         .state => std.fmt.allocPrint(
             alloc,
-            "[ -n \"$LOSTTY_SURFACE\" ] && [ -x \"$LOSTTY_BIN\" ] && \"$LOSTTY_BIN\" +claude-state {s}; exit 0",
-            .{e.state},
+            "[ -n \"$LOSTTY_SURFACE\" ] && [ -x \"$LOSTTY_BIN\" ] && \"$LOSTTY_BIN\" +claude-state {s}{s}; exit 0",
+            .{ e.state, switch (agent) {
+                .claude => "",
+                .codex => " --agent=codex",
+                .agy => " --agent=agy",
+            } },
         ),
         .guard => alloc.dupe(u8, switch (agent) {
             .claude => guard_claude_command,
             .codex => guard_codex_command,
+            .agy => unreachable,
         }),
     };
 }
@@ -196,6 +223,12 @@ fn checkEvent(event_value: Value) EditError!void {
 
 pub fn status(alloc: Allocator, agent: Agent, c: Coordination, root: Value) Allocator.Error!Status {
     if (root != .object) return .unreadable;
+    if (agent == .agy) {
+        const ours = root.object.get(agy_entry) orelse return .not_installed;
+        const now = try std.json.Stringify.valueAlloc(alloc, ours, .{});
+        const want = try std.json.Stringify.valueAlloc(alloc, try agyEntry(alloc), .{});
+        return if (std.mem.eql(u8, now, want)) .installed else .partial;
+    }
     var current: usize = 0;
     var ours: usize = 0;
     var n = eventsFor(agent, c).len;
@@ -286,11 +319,37 @@ fn group(alloc: Allocator, agent: Agent, e: Event) Allocator.Error!Value {
     return .{ .object = g };
 }
 
+/// Lostty's entry in agy's hooks.json: SessionStart, PreInvocation and Stop
+/// hold handlers, PreToolUse holds a group matching every tool.
+fn agyEntry(alloc: Allocator) Allocator.Error!Value {
+    var entry = std.json.ObjectMap.init(alloc);
+    for (&agy_events) |e| {
+        var handler = std.json.ObjectMap.init(alloc);
+        try handler.put("command", .{ .string = try command(alloc, .agy, e) });
+        try handler.put("timeout", .{ .integer = e.timeout });
+        var list = std.json.Array.init(alloc);
+        try list.append(.{ .object = handler });
+        if (std.mem.endsWith(u8, e.name, "ToolUse")) {
+            var g = std.json.ObjectMap.init(alloc);
+            try g.put("matcher", .{ .string = "*" });
+            try g.put("hooks", .{ .array = list });
+            list = std.json.Array.init(alloc);
+            try list.append(.{ .object = g });
+        }
+        try entry.put(e.name, .{ .array = list });
+    }
+    return .{ .object = entry };
+}
+
 /// Adds Lostty's hooks, replacing older Lostty entries. Returns false when
 /// already installed in the current form (nothing to write).
 pub fn install(alloc: Allocator, agent: Agent, c: Coordination, root: *Value) EditError!bool {
     if (root.* != .object) return error.Malformed;
     if (try status(alloc, agent, c, root.*) == .installed) return false;
+    if (agent == .agy) {
+        try root.object.put(agy_entry, try agyEntry(alloc));
+        return true;
+    }
     const gop = try root.object.getOrPut("hooks");
     if (!gop.found_existing) gop.value_ptr.* = .{ .object = std.json.ObjectMap.init(alloc) };
     if (gop.value_ptr.* != .object) return error.Malformed;
@@ -309,8 +368,9 @@ pub fn install(alloc: Allocator, agent: Agent, c: Coordination, root: *Value) Ed
 
 /// Removes Lostty's hooks, and `hooks` itself if that empties it, and
 /// Lostty's status line.
-pub fn remove(root: *Value) EditError!bool {
+pub fn remove(agent: Agent, root: *Value) EditError!bool {
     if (root.* != .object) return error.Malformed;
+    if (agent == .agy) return root.object.orderedRemove(agy_entry);
     var changed = false;
     if (root.object.getPtr("hooks")) |hooks| {
         if (hooks.* != .object) return error.Malformed;
@@ -329,6 +389,11 @@ pub fn remove(root: *Value) EditError!bool {
 
 /// The `hooks` object install adds, for the app's "Show changes".
 pub fn preview(alloc: Allocator, agent: Agent, c: Coordination) Allocator.Error!Value {
+    if (agent == .agy) {
+        var only = std.json.ObjectMap.init(alloc);
+        try only.put(agy_entry, try agyEntry(alloc));
+        return .{ .object = only };
+    }
     var hooks = std.json.ObjectMap.init(alloc);
     for (eventsFor(agent, c)) |e| {
         const gop = try hooks.getOrPut(e.name);
@@ -420,12 +485,12 @@ test "claude hooks: remove takes out only Lostty entries" {
         \\{"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"say done"}]}]}}
     );
     _ = try install(a, .claude, .off, &root);
-    try std.testing.expect(try remove(&root));
+    try std.testing.expect(try remove(.claude, &root));
     try std.testing.expectEqual(Status.not_installed, try status(a, .claude, .off, root));
     const out = try stringify(a, root);
     try std.testing.expect(std.mem.indexOf(u8, out, "say done") != null);
     try std.testing.expect(std.mem.indexOf(u8, out, "UserPromptSubmit") == null);
-    try std.testing.expect(!(try remove(&root)));
+    try std.testing.expect(!(try remove(.claude, &root)));
 }
 
 test "claude hooks: remove drops an emptied hooks table" {
@@ -434,7 +499,7 @@ test "claude hooks: remove drops an emptied hooks table" {
     const a = arena.allocator();
     var root = try parseFixture(a, "{\"model\":\"opus\"}");
     _ = try install(a, .claude, .off, &root);
-    _ = try remove(&root);
+    _ = try remove(.claude, &root);
     try std.testing.expectEqualStrings("{\n  \"model\": \"opus\"\n}\n", try stringify(a, root));
 }
 
@@ -447,7 +512,7 @@ test "claude hooks: remove keeps a user's hook in a shared group" {
         \\{{"hooks":{{"Stop":[{{"matcher":"","hooks":[{{"type":"command","command":"say done"}},{{"type":"command","command":{s}}}]}}]}}}}
     , .{ours});
     var root = try parseFixture(a, text);
-    try std.testing.expect(try remove(&root));
+    try std.testing.expect(try remove(.claude, &root));
     const out = try stringify(a, root);
     try std.testing.expect(std.mem.indexOf(u8, out, "say done") != null);
     try std.testing.expect(std.mem.indexOf(u8, out, "\"matcher\"") != null);
@@ -469,7 +534,7 @@ test "claude hooks: malformed layouts are refused" {
         var root = try parseFixture(a, text);
         try std.testing.expectEqual(Status.unreadable, try status(a, .claude, .off, root));
         try std.testing.expectError(error.Malformed, install(a, .claude, .off, &root));
-        try std.testing.expectError(error.Malformed, remove(&root));
+        try std.testing.expectError(error.Malformed, remove(.claude, &root));
     }
     var arr = try parseFixture(a, "[]");
     try std.testing.expectError(error.Malformed, install(a, .claude, .off, &arr));
@@ -535,7 +600,7 @@ test "claude hooks: the status line is added, updated and removed" {
     try std.testing.expectEqual(Status.partial, try status(a, .claude, .off, root));
     try std.testing.expect(try install(a, .claude, .off, &root));
     try std.testing.expectEqual(Status.installed, try status(a, .claude, .off, root));
-    try std.testing.expect(try remove(&root));
+    try std.testing.expect(try remove(.claude, &root));
     try std.testing.expectEqualStrings("{}\n", try stringify(a, root));
 }
 
@@ -549,13 +614,13 @@ test "claude hooks: a user's own status line is kept" {
     try std.testing.expectEqual(Status.not_installed, try status(a, .claude, .off, root));
     try std.testing.expect(try install(a, .claude, .off, &root));
     try std.testing.expectEqual(Status.installed, try status(a, .claude, .off, root));
-    try std.testing.expect(try remove(&root));
+    try std.testing.expect(try remove(.claude, &root));
     const out = try stringify(a, root);
     try std.testing.expect(std.mem.indexOf(u8, out, "my-status") != null);
     try std.testing.expect(std.mem.indexOf(u8, out, "+claude-usage") == null);
 }
 
-test "codex hooks: install adds only the busy and idle events" {
+test "codex hooks: install adds its five events, each naming Codex" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -565,13 +630,16 @@ test "codex hooks: install adds only the busy and idle events" {
     const out = try stringify(a, root);
     try std.testing.expect(std.mem.indexOf(u8, out, "\"UserPromptSubmit\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, out, "\"Stop\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out, "+claude-state start --agent=codex; exit 0") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out, "+claude-state tool --agent=codex; exit 0") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out, "+claude-state done --agent=codex; exit 0") != null);
     try std.testing.expect(std.mem.indexOf(u8, out, "Notification") == null);
     try std.testing.expect(std.mem.indexOf(u8, out, "SessionEnd") == null);
     // PermissionRequest stays out: a hook there might count as an approval.
     try std.testing.expect(std.mem.indexOf(u8, out, "PermissionRequest") == null);
     // Second install is a no-op; remove takes everything back out.
     try std.testing.expect(!(try install(a, .codex, .off, &root)));
-    try std.testing.expect(try remove(&root));
+    try std.testing.expect(try remove(.claude, &root));
     try std.testing.expectEqual(Status.not_installed, try status(a, .codex, .off, root));
 }
 
@@ -602,7 +670,7 @@ test "codex hooks: with coordination on, install adds busy, idle and the guard" 
     try std.testing.expect(std.mem.indexOf(u8, out, "PermissionRequest") == null);
     // Second install is a no-op; remove takes everything back out.
     try std.testing.expect(!(try install(a, .codex, .on, &root)));
-    try std.testing.expect(try remove(&root));
+    try std.testing.expect(try remove(.claude, &root));
     try std.testing.expectEqual(Status.not_installed, try status(a, .codex, .on, root));
 }
 
@@ -666,7 +734,7 @@ test "claude hooks: remove takes out the guard too" {
     const a = arena.allocator();
     var root = try parseFixture(a, "{}");
     _ = try install(a, .codex, .on, &root);
-    try std.testing.expect(try remove(&root));
+    try std.testing.expect(try remove(.claude, &root));
     try std.testing.expect(std.mem.indexOf(u8, try stringify(a, root), "+guard") == null);
 }
 
@@ -743,4 +811,77 @@ test "claude hooks: with coordination off, the guard hook is left out, and taken
         try std.testing.expect(std.mem.indexOf(u8, out, "+guard") == null);
         try std.testing.expect(std.mem.indexOf(u8, out, "+claude-state busy") != null);
     }
+}
+
+test "claude hooks: the state command is the one already installed" {
+    const a = std.testing.allocator;
+    const cmd = try command(a, .claude, .{ .name = "Stop", .state = "idle" });
+    defer a.free(cmd);
+    try std.testing.expectEqualStrings("[ -n \"$LOSTTY_SURFACE\" ] && [ -x \"$LOSTTY_BIN\" ] && \"$LOSTTY_BIN\" +claude-state idle; exit 0", cmd);
+}
+
+test "codex hooks: a two-event install from before is partial and gets replaced" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var root = try parseFixture(a,
+        \\{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"mine"}]},{"hooks":[{"type":"command","command":"[ -n \"$LOSTTY_SURFACE\" ] && [ -x \"$LOSTTY_BIN\" ] && \"$LOSTTY_BIN\" +claude-state idle; exit 0","timeout":5}]}]}}
+    );
+    try std.testing.expectEqual(Status.partial, try status(a, .codex, .off, root));
+    try std.testing.expect(try install(a, .codex, .off, &root));
+    try std.testing.expectEqual(Status.installed, try status(a, .codex, .off, root));
+    const stop = root.object.get("hooks").?.object.get("Stop").?.array.items;
+    try std.testing.expectEqual(@as(usize, 2), stop.len);
+    try std.testing.expectEqualStrings("mine", stop[0].object.get("hooks").?.array.items[0].object.get("command").?.string);
+    try std.testing.expect(!(try install(a, .codex, .off, &root)));
+}
+
+test "codex hooks: with coordination on, the state hook comes before the guard" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var root = try parseFixture(a, "{}");
+    try std.testing.expect(try install(a, .codex, .on, &root));
+    const pre = root.object.get("hooks").?.object.get("PreToolUse").?.array.items;
+    try std.testing.expectEqual(@as(usize, 2), pre.len);
+    const first = pre[0].object.get("hooks").?.array.items[0].object.get("command").?.string;
+    const second = pre[1].object.get("hooks").?.array.items[0].object.get("command").?.string;
+    try std.testing.expect(std.mem.indexOf(u8, first, "+claude-state tool --agent=codex") != null);
+    try std.testing.expect(std.mem.indexOf(u8, second, "+guard --agent=codex") != null);
+}
+
+test "agy hooks: install writes Lostty's entry and keeps the owner's" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var root = try parseFixture(a,
+        \\{"mine":{"Stop":[{"command":"say done"}]}}
+    );
+    try std.testing.expectEqual(Status.not_installed, try status(a, .agy, .off, root));
+    try std.testing.expect(try install(a, .agy, .on, &root));
+    try std.testing.expectEqualStrings(
+        \\{"mine":{"Stop":[{"command":"say done"}]},"lostty":{
+    ++ "\"SessionStart\":[{\"command\":\"[ -n \\\"$LOSTTY_SURFACE\\\" ] && [ -x \\\"$LOSTTY_BIN\\\" ] && \\\"$LOSTTY_BIN\\\" +claude-state start --agent=agy; exit 0\",\"timeout\":5}]," ++
+        "\"PreInvocation\":[{\"command\":\"[ -n \\\"$LOSTTY_SURFACE\\\" ] && [ -x \\\"$LOSTTY_BIN\\\" ] && \\\"$LOSTTY_BIN\\\" +claude-state busy --agent=agy; exit 0\",\"timeout\":5}]," ++
+        "\"PreToolUse\":[{\"matcher\":\"*\",\"hooks\":[{\"command\":\"[ -n \\\"$LOSTTY_SURFACE\\\" ] && [ -x \\\"$LOSTTY_BIN\\\" ] && \\\"$LOSTTY_BIN\\\" +claude-state tool --agent=agy; exit 0\",\"timeout\":5}]}]," ++
+        "\"Stop\":[{\"command\":\"[ -n \\\"$LOSTTY_SURFACE\\\" ] && [ -x \\\"$LOSTTY_BIN\\\" ] && \\\"$LOSTTY_BIN\\\" +claude-state idle --agent=agy; exit 0\",\"timeout\":5}]}}",
+        try std.json.Stringify.valueAlloc(a, root, .{}),
+    );
+    try std.testing.expectEqual(Status.installed, try status(a, .agy, .off, root));
+    try std.testing.expect(!try install(a, .agy, .off, &root));
+}
+
+test "agy hooks: an edited entry is partial, and remove leaves the owner's" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var root = try parseFixture(a,
+        \\{"mine":{"Stop":[{"command":"say done"}]},"lostty":{"Stop":[]}}
+    );
+    try std.testing.expectEqual(Status.partial, try status(a, .agy, .off, root));
+    try std.testing.expect(try remove(.agy, &root));
+    try std.testing.expectEqualStrings(
+        \\{"mine":{"Stop":[{"command":"say done"}]}}
+    , try std.json.Stringify.valueAlloc(a, root, .{}));
+    try std.testing.expect(!try remove(.agy, &root));
 }

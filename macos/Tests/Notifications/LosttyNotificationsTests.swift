@@ -206,6 +206,19 @@ struct HookNotificationsTests {
         #expect(HookNotifications.missing(.codex, coordination: false).open == nil)
     }
 
+    @Test func geminiIsAnAgentWithItsOwnFiles() {
+        #expect(HookAgent.agy.title == "Gemini")
+        #expect(HookAgent.agy.hooksPath == ".gemini/config/hooks.json")
+        #expect(HookAgent.agy.skillsFolder == ".gemini/config/skills")
+        #expect(HookAgent.codex.hooksPath == ".codex/hooks.json")
+        #expect(HookAgent.claude.hooksPath == ".claude/settings.json")
+        let missing = HookNotifications.missing(.agy, coordination: false)
+        #expect(missing.title == "Gemini isn't connected")
+        #expect(missing.detail == "Connect it to see when it's working, its steps and when it's done.")
+        let connected = HookNotifications.result(.agy, exitCode: 0, stderr: "", coordination: false)
+        #expect(connected.detail == "Restart running Gemini sessions to pick it up.")
+    }
+
     @Test func connectedBubbleSaysToRestart() {
         let claude = HookNotifications.result(.claude, exitCode: 0, stderr: "", coordination: false)
         #expect(claude.title == "Claude connected")

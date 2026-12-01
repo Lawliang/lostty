@@ -35,13 +35,12 @@ final class CanvasCloseCheck {
     static func prompt(for agent: HookAgent) -> String {
         switch agent {
         case .claude: "/lostty-close-check"
-        case .codex: "Use the lostty-close-check skill."
+        case .codex, .agy: "Use the lostty-close-check skill."
         }
     }
 
     static func skillInstalled(for agent: HookAgent) -> Bool {
-        let folder = agent == .claude ? ".claude" : ".codex"
-        let path = "\(NSHomeDirectory())/\(folder)/skills/lostty-close-check/SKILL.md"
+        let path = "\(NSHomeDirectory())/\(agent.skillsFolder)/lostty-close-check/SKILL.md"
         return FileManager.default.fileExists(atPath: path)
     }
 
