@@ -85,7 +85,9 @@ struct AgentRecipe: Equatable, Identifiable {
         guard !instructions.isEmpty, !name.isEmpty else { return nil }
         var recipe = AgentRecipe(name: name, instructions: instructions)
         if let icon = fields["icon"], !icon.isEmpty { recipe.icon = icon }
-        if let agent = fields["agent"].flatMap({ TerminalAgent(rawValue: $0.lowercased()) }) { recipe.agent = agent }
+        if let agent = fields["agent"].flatMap({ TerminalAgent(rawValue: $0.lowercased() == "gemini" ? "agy" : $0.lowercased()) }) {
+            recipe.agent = agent
+        }
         recipe.model = fields["model"].flatMap { AgentModel.isName($0) ? $0 : nil }
         recipe.takesManagerSeat = fields["seat"]?.lowercased() == "manager"
         recipe.skills = (fields["skills"] ?? "")
@@ -105,8 +107,8 @@ struct AgentRecipe: Equatable, Identifiable {
 
     /// The shell command that starts it, with its prompt in `file`, as
     /// `name` (Claude shows it), and `message` as its first one. Codex
-    /// has no added prompt, so the file is its first message, and holds
-    /// `message` too.
+    /// and Gemini have no added prompt, so the file is their first
+    /// message, and holds `message` too.
     func commandLine(file: String, name: String, message: String?) -> String {
         let quote = Ghostty.Shell.quote
         let message = message.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
@@ -117,12 +119,15 @@ struct AgentRecipe: Equatable, Identifiable {
                 .joined(separator: " ")
         case .codex:
             return (["codex"] + (model.map { ["-m", $0] } ?? []) + ["\"$(cat \(quote(file)))\""]).joined(separator: " ")
+        case .agy:
+            return (["agy"] + ((model ?? agent.defaultModelID).map { ["--model", $0] } ?? [])
+                + ["-i", "\"$(cat \(quote(file)))\""]).joined(separator: " ")
         }
     }
 
     /// What `commandLine`'s file holds.
     func fileText(context: [String], message: String?) -> String {
-        guard agent == .codex, let message, !message.isEmpty else { return prompt(context: context) }
+        guard agent != .claude, let message, !message.isEmpty else { return prompt(context: context) }
         return prompt(context: context) + "\n\n" + message
     }
 

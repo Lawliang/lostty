@@ -90,8 +90,9 @@ final class GuardRuntime: ObservableObject {
     /// the app runs announces; checkAtLaunch already offers Connect at launch.
     private func checkHooks(announce: Bool) {
         let home = FileManager.default.homeDirectoryForCurrentUser
+        // Gemini has no guard hook, so it's never "disconnected" here.
         let agents = HookAgent.allCases.filter {
-            FileManager.default.fileExists(atPath: home.appendingPathComponent($0.configDirectory).path)
+            $0 != .agy && FileManager.default.fileExists(atPath: home.appendingPathComponent($0.configDirectory).path)
         }
         checkGeneration += 1
         let generation = checkGeneration

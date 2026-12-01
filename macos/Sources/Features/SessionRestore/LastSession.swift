@@ -18,15 +18,20 @@ struct PaneConversation: Codable, Equatable {
     }
 
     /// From the conversation file a turn's end names: Claude's
-    /// `~/.claude/projects/…/<id>.jsonl` or Codex's
-    /// `~/.codex/sessions/…/rollout-<time>-<id>.jsonl`. Nil for anything
-    /// else.
+    /// `~/.claude/projects/…/<id>.jsonl`, Codex's
+    /// `~/.codex/sessions/…/rollout-<time>-<id>.jsonl` or Gemini's
+    /// `~/.gemini/antigravity-cli/brain/<id>/…/transcript_full.jsonl`. Nil
+    /// for anything else.
     static func from(transcript path: String) -> PaneConversation? {
         let file = (path as NSString).lastPathComponent
         guard file.hasSuffix(".jsonl") else { return nil }
         let stem = String(file.dropLast(".jsonl".count))
         let agent: HookAgent, id: String
-        if path.contains("/.codex/") {
+        if path.contains("/.gemini/antigravity-cli/brain/") {
+            // …/brain/<id>/.system_generated/logs/transcript_full.jsonl
+            let parts = path.components(separatedBy: "/brain/").last?.split(separator: "/") ?? []
+            (agent, id) = (.agy, parts.first.map(String.init) ?? "")
+        } else if path.contains("/.codex/") {
             (agent, id) = (.codex, String(stem.suffix(36)))
         } else if path.contains("/.claude/") {
             (agent, id) = (.claude, stem)
@@ -46,6 +51,7 @@ struct PaneConversation: Codable, Equatable {
             let flag = model.flatMap { Self.isModel($0) ? " --model '\($0)'" : nil } ?? ""
             return "claude --resume \(id)" + flag
         case .codex: return "codex resume \(id)"
+        case .agy: return "agy --conversation \(id)"
         case nil: return nil
         }
     }
