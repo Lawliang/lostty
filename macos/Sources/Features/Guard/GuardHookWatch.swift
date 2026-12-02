@@ -39,16 +39,6 @@ extension GuardHealth {
     }
 }
 
-extension HookAgent {
-    /// The file the agent reads its hooks from, inside `configDirectory`.
-    var hooksFile: String {
-        switch self {
-        case .claude: "settings.json"
-        case .codex: "hooks.json"
-        }
-    }
-}
-
 /// Watches the agents' settings folders and files, so a guard hook that
 /// disappears (an agent editing its own settings, a dotfile sync) shows at
 /// once (spec §7.6). The folder catches renames and creations (the CLI and
@@ -70,7 +60,7 @@ final class GuardHookWatch {
         stop()
         let home = FileManager.default.homeDirectoryForCurrentUser
         for agent in HookAgent.allCases {
-            let dir = home.appendingPathComponent(agent.configDirectory)
+            let dir = home.appendingPathComponent(agent.hooksPath).deletingLastPathComponent()
             let fd = open(dir.path, O_EVTONLY)
             guard fd >= 0 else { continue }
             let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .delete], queue: .main)
@@ -100,9 +90,7 @@ final class GuardHookWatch {
     /// file exists; the folder watcher re-arms it when the file reappears.
     private func armFileWatcher(_ agent: HookAgent) {
         guard fileSources[agent] == nil else { return }
-        let path = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(agent.configDirectory)
-            .appendingPathComponent(agent.hooksFile).path
+        let path = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(agent.hooksPath).path
         let fd = open(path, O_EVTONLY)
         guard fd >= 0 else { return }
         let source = DispatchSource.makeFileSystemObjectSource(

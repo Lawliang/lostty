@@ -77,7 +77,13 @@ pub const Detail = struct {
     /// will come back to it (`pendingWork`), so Lostty doesn't put it to
     /// sleep. Null for anything else.
     pending: ?bool = null,
+    /// Which coding agent's hook this is. Left out of the message for
+    /// Claude, so its messages stay as they were.
+    kind: ?Kind = null,
 };
+
+/// The coding agents whose hooks call `+claude-state`.
+pub const Kind = enum { claude, codex, agy };
 
 /// The longest action sent, in characters.
 pub const action_max = 80;
@@ -393,6 +399,22 @@ pub fn stateFromArgs(argv: []const []const u8) ?State {
     return null;
 }
 
+/// The agent named by `--agent=<name>` after `+claude-state`; Claude when
+/// there is none or the name is unknown.
+pub fn kindFromArgs(argv: []const []const u8) Kind {
+    var seen = false;
+    for (argv) |arg| {
+        if (!seen) {
+            seen = std.mem.eql(u8, arg, "+claude-state");
+            continue;
+        }
+        const prefix = "--agent=";
+        if (!std.mem.startsWith(u8, arg, prefix)) continue;
+        return std.meta.stringToEnum(Kind, arg[prefix.len..]) orelse .claude;
+    }
+    return .claude;
+}
+
 pub const ProcInfo = struct {
     ppid: i32,
     /// Terminal name as `ps` prints it ("ttys001", "pts/3"), or null.
@@ -465,6 +487,7 @@ fn encodeJson(alloc: Allocator, state: State, detail: Detail) ![]u8 {
         .shell = detail.shell,
         .from = if (detail.agent == null) detail.from else null,
         .pending = detail.pending,
+        .kind = if (detail.kind) |k| (if (k == .claude) null else @as(?[]const u8, @tagName(k))) else null,
     }, .{ .emit_null_optional_fields = false });
 }
 
@@ -908,4 +931,25 @@ test "claude protocol: a shell message carries the shell" {
     try std.testing.expectEqualStrings(
         \\{"v":1,"state":"shell_done","shell":{"id":"b1"}}
     , try decodeSequence(a, try encodeSequence(a, .shell_done, .{ .shell = .{ .id = "b1" } }, false)));
+}
+
+test "claude protocol: kindFromArgs" {
+    try std.testing.expectEqual(Kind.codex, kindFromArgs(&.{ "lostty", "+claude-state", "busy", "--agent=codex" }));
+    try std.testing.expectEqual(Kind.agy, kindFromArgs(&.{ "lostty", "+claude-state", "busy", "--agent=agy" }));
+    try std.testing.expectEqual(Kind.claude, kindFromArgs(&.{ "lostty", "+claude-state", "busy" }));
+    try std.testing.expectEqual(Kind.claude, kindFromArgs(&.{ "lostty", "+claude-state", "busy", "--agent=bogus" }));
+    try std.testing.expectEqual(Kind.claude, kindFromArgs(&.{ "--agent=codex", "+claude-state", "busy" }));
+}
+
+test "claude protocol: the message carries the agent kind, except Claude's" {
+    const alloc = std.testing.allocator;
+    const codex = try encodeJson(alloc, .busy, .{ .kind = .codex });
+    defer alloc.free(codex);
+    try std.testing.expectEqualStrings("{\"v\":1,\"state\":\"busy\",\"kind\":\"codex\"}", codex);
+    const agy = try encodeJson(alloc, .idle, .{ .kind = .agy });
+    defer alloc.free(agy);
+    try std.testing.expect(std.mem.indexOf(u8, agy, "\"kind\":\"agy\"") != null);
+    const claude = try encodeJson(alloc, .busy, .{ .kind = .claude });
+    defer alloc.free(claude);
+    try std.testing.expectEqualStrings("{\"v\":1,\"state\":\"busy\"}", claude);
 }

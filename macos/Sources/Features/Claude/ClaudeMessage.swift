@@ -93,6 +93,7 @@ enum ClaudeMessage {
     static func agentKind(_ value: String) -> HookAgent? {
         guard let object = object(value), let state = object["state"] as? String else { return nil }
         if let from = object["from"] as? String { return HookAgent(rawValue: from) }
+        if let kind = (object["kind"] as? String).flatMap(HookAgent.init(rawValue:)) { return kind }
         switch state {
         case "tool", "agents", "resumed":
             return .claude

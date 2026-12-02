@@ -2,6 +2,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const Allocator = std.mem.Allocator;
 const Action = @import("ghostty.zig").Action;
+const agent_out = @import("claude/agent_out.zig");
 const protocol = @import("claude/protocol.zig");
 const sleep = @import("claude/sleep.zig");
 const speak = @import("claude/speak.zig");
@@ -56,8 +57,10 @@ pub fn run(gpa: Allocator) !u8 {
     var state = protocol.stateFromArgs(args.items) orelse return 0;
     const pane = std.posix.getenv(protocol.surface_env) orelse return 0;
     if (orca.isForeignRun(std.posix.getenv)) return 0;
-    const input = hookInput(alloc);
-    var detail: protocol.Detail = .{ .from = orca.agentFrom(args.items, input) };
+    const kind = protocol.kindFromArgs(args.items);
+    const raw = rawInput(alloc);
+    const input = agent_out.normalize(alloc, kind, raw) catch return 0;
+    var detail: protocol.Detail = .{ .from = orca.agentFrom(args.items, input), .kind = kind };
     const tmux = std.posix.getenv("TMUX") != null;
     const marker = waitMarker(alloc, pane);
     // A subagent or background task finishing is said first, then whatever
@@ -69,9 +72,15 @@ pub fn run(gpa: Allocator) !u8 {
         // and a conversation not yet told how to claim a feature is told.
         .busy => {
             unmark(marker);
+            // agy runs this before each model call: after the turn's
+            // first, it only takes the handoff's directive.
+            if (kind == .agy and !agent_out.turnStart(raw)) {
+                speakTexts(alloc, kind, "PreInvocation", &.{take(alloc, pane, .say)});
+                return 0;
+            }
             const note = take(alloc, pane, .zone_say);
             const others = if (note != null) othersLine(alloc, pane, input) else null;
-            speakTexts(alloc, "UserPromptSubmit", &.{ take(alloc, pane, .say), note, others, claimOnce(alloc, pane, input) });
+            speakTexts(alloc, kind, "UserPromptSubmit", &.{ take(alloc, pane, .say), note, others, claimOnce(alloc, pane, input) });
             if (protocol.finishedTasks(alloc, input)) |ids| for (ids) |id| {
                 const seq = protocol.encodeSequence(alloc, .shell_done, .{ .shell = .{ .id = id } }, tmux) catch continue;
                 stopped = if (stopped) |first| std.mem.concat(alloc, u8, &.{ first, seq }) catch first else seq;
@@ -83,7 +92,7 @@ pub fn run(gpa: Allocator) !u8 {
         // started.
         .done => {
             if (speak.isSubagent(input)) return 0;
-            speakTexts(alloc, "PostToolUse", &.{ take(alloc, pane, .say), zoneAgents(alloc, pane, input) });
+            speakTexts(alloc, kind, "PostToolUse", &.{ take(alloc, pane, .say), zoneAgents(alloc, pane, input) });
             var out: ?[]const u8 = null;
             if (marker != null and orca.unmark(marker.?)) {
                 const working = orca.action(alloc, input) orelse "Working";
@@ -98,13 +107,14 @@ pub fn run(gpa: Allocator) !u8 {
         // /clear the fresh window also gets the handoff, and says so, or
         // says it was cleared with none (the Mac disarms the pane). Any
         // other start says `start`: a sleeping pane's resume woke it.
-        // Codex only says it started: the brief is worded for Claude.
-        .start => if (detail.from != .codex) {
+        .start => {
             const source = speak.sessionSource(input) orelse return 0;
             const cleared = std.mem.eql(u8, source, "clear");
             if (zone.briefsAt(source)) {
                 const handoff = if (cleared) take(alloc, pane, .start) else null;
-                speakTexts(alloc, "SessionStart", &.{ handoff, zoneBrief(alloc, pane, input) });
+                const brief = zoneBrief(alloc, pane, input);
+                const note: ?[]const u8 = if (brief != null and kind != .claude) zone.no_messaging else null;
+                speakTexts(alloc, kind, "SessionStart", &.{ handoff, brief, note });
                 if (cleared) state = if (handoff != null) .fresh else .cleared;
             }
         },
@@ -112,6 +122,8 @@ pub fn run(gpa: Allocator) !u8 {
         // agents aren't listed).
         .subagent => detail.agent = protocol.subagent(alloc, input) orelse return 0,
         .idle, .resumed => {
+            // An agy stop with background work still going isn't done yet.
+            if (kind == .agy and !agent_out.fullyIdle(raw)) return 0;
             if (state == .resumed) if (protocol.subagent(alloc, input)) |agent| {
                 stopped = protocol.encodeSequence(alloc, .subagent_done, .{ .agent = agent }, tmux) catch null;
             };
@@ -137,7 +149,9 @@ pub fn run(gpa: Allocator) !u8 {
                 break :tool;
             } else unmark(marker);
             detail.action = protocol.action(alloc, input) orelse return 0;
-            holdMessage(alloc, pane, input, &detail);
+            // Only Claude has SendMessage, and an agy tool hook that
+            // prints anything but a decision fails the call.
+            if (kind == .claude) holdMessage(alloc, pane, input, &detail);
         },
         .permission => {
             const wait = orca.permissionWait(input) orelse return 0;
@@ -215,11 +229,11 @@ pub fn writeWhole(tty: std.fs.File, bytes: []const u8) !void {
     try tty.writeAll(bytes);
 }
 
-/// Prints `texts` as Claude Code's additionalContext for `event`, or
-/// nothing when there are none.
-fn speakTexts(alloc: Allocator, event: []const u8, texts: []const ?[]const u8) void {
+/// Prints `texts` as the agent's added context for `event`, or nothing
+/// when there are none.
+fn speakTexts(alloc: Allocator, kind: protocol.Kind, event: []const u8, texts: []const ?[]const u8) void {
     const text = (speak.join(alloc, texts) catch return) orelse return;
-    const out = speak.output(alloc, event, text) catch return;
+    const out = agent_out.context(alloc, kind, event, text) catch return;
     std.fs.File.stdout().writeAll(out) catch {};
 }
 
@@ -383,7 +397,7 @@ fn sessionsDir(alloc: Allocator) ?[]const u8 {
 /// The hook input Claude Code writes to stdin, read and parsed once. With
 /// stdin a terminal (someone ran the command by hand), unreadable or not
 /// JSON it is `.null`: a payload with nothing in it.
-fn hookInput(alloc: Allocator) std.json.Value {
+fn rawInput(alloc: Allocator) std.json.Value {
     const stdin = std.fs.File.stdin();
     if (std.posix.isatty(stdin.handle)) return .null;
     var buf: [4096]u8 = undefined;
@@ -479,6 +493,7 @@ test "claude state: the kernel names the parent and terminal ps names" {
 }
 
 test {
+    _ = @import("claude/agent_out.zig");
     _ = @import("claude/protocol.zig");
     _ = @import("editions/orca/state.zig");
     _ = @import("claude/sleep.zig");

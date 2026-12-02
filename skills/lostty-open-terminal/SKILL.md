@@ -20,7 +20,8 @@ The owner wants every new session on their screen, never a hidden subagent or a 
    - `--branch <name>`: the work gets a new branch in a worktree of its own (`<repo>/.claude/worktrees/<name>`),
      started from the repo's main branch, with the repo's `.worktreeinclude` files copied in. Lostty removes it
      once its work is in main. Don't make the worktree yourself.
-   - `--agent claude|codex|none`: which agent starts (default `claude`); `none` opens a plain shell.
+   - `--agent claude|codex|agy|none`: which agent starts (default `claude`); `agy` is Gemini, on Neon unless
+     `--model` says otherwise; `none` opens a plain shell.
    - `--model <model>`: the agent's model, as its `--model` flag takes it.
    - `--permission ask|edits|auto|full`: how freely it acts. Leave it out to use the owner's own settings.
 

@@ -16,7 +16,7 @@ const speak = @import("../../claude/speak.zig");
 pub const Wait = enum { permission, question, failed, finished };
 
 /// The coding agent whose hook ran.
-pub const Agent = enum { claude, codex };
+pub const Agent = enum { claude, codex, agy };
 
 /// Set when something other than Claude Code's own interactive session
 /// ran Claude's hooks: a Claude background job (`CLAUDE_JOB_DIR`), or

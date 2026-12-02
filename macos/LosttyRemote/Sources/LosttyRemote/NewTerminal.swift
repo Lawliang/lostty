@@ -93,6 +93,8 @@ public struct NewTerminalRequest: Codable, Equatable, Sendable {
 public enum TerminalAgent: String, Codable, CaseIterable, Sendable {
     case claude
     case codex
+    /// The Antigravity CLI, which runs Gemini.
+    case agy
 
     /// What's typed to start it.
     public var command: String { rawValue }
@@ -101,6 +103,16 @@ public enum TerminalAgent: String, Codable, CaseIterable, Sendable {
         switch self {
         case .claude: "Claude"
         case .codex: "Codex"
+        case .agy: "Gemini"
+        }
+    }
+
+    /// The model Lostty starts it on when none is chosen. Gemini's own
+    /// default is an older model than Neon, its newest.
+    public var defaultModelID: String? {
+        switch self {
+        case .claude, .codex: nil
+        case .agy: "gemini-4-neon-medium"
         }
     }
 
@@ -121,6 +133,10 @@ public enum TerminalAgent: String, Codable, CaseIterable, Sendable {
             Option(id: "skipApprovals", name: "Skip Approvals and Sandbox", arguments: ["--dangerously-bypass-approvals-and-sandbox"]),
             Option(id: "search", name: "Web Search", arguments: ["--search"]),
         ]
+        case .agy: [
+            Option(id: "resume", name: "Resume Last Session", arguments: ["--continue"]),
+            Option(id: "skipApprovals", name: "Skip Approvals", arguments: ["--dangerously-skip-permissions"]),
+        ]
         }
     }
 
@@ -130,12 +146,18 @@ public enum TerminalAgent: String, Codable, CaseIterable, Sendable {
         switch self {
         case .claude: [AgentModel(id: "fable", name: "Fable"), AgentModel(id: "opus", name: "Opus"), AgentModel(id: "sonnet", name: "Sonnet")]
         case .codex: []
+        case .agy: [
+            AgentModel(id: "gemini-4-neon-medium", name: "Gemini 4 Neon (Medium)"),
+            AgentModel(id: "gemini-4-neon-high", name: "Gemini 4 Neon (High)"),
+            AgentModel(id: "gemini-4-neon-xhigh", name: "Gemini 4 Neon (XHigh)"),
+            AgentModel(id: "gemini-4-neon-low", name: "Gemini 4 Neon (Low)"),
+        ]
         }
     }
 
     var modelFlag: String {
         switch self {
-        case .claude: "--model"
+        case .claude, .agy: "--model"
         case .codex: "-m"
         }
     }
@@ -145,7 +167,7 @@ public enum TerminalAgent: String, Codable, CaseIterable, Sendable {
     /// Before any subcommand.
     var drivenArguments: [String] {
         switch self {
-        case .claude: []
+        case .claude, .agy: []
         case .codex: ["-c", "disable_paste_burst=true", "-c", "check_for_update_on_startup=false"]
         }
     }
@@ -160,6 +182,10 @@ public enum TerminalAgent: String, Codable, CaseIterable, Sendable {
         case (.codex, .edits): ["-a", "on-request", "-s", "workspace-write"]
         case (.codex, .auto): ["--approve-for-me"]
         case (.codex, .full): ["--dangerously-bypass-approvals-and-sandbox"]
+        case (.agy, .ask): []
+        case (.agy, .edits): ["--mode", "accept-edits"]
+        case (.agy, .auto): ["--mode", "auto"]
+        case (.agy, .full): ["--dangerously-skip-permissions"]
         }
     }
 
@@ -171,6 +197,7 @@ public enum TerminalAgent: String, Codable, CaseIterable, Sendable {
                        "--allow-dangerously-skip-permissions": false]
         case .codex: ["-a": true, "--ask-for-approval": true, "-s": true, "--sandbox": true, "--full-auto": false,
                       "--approve-for-me": false, "--dangerously-bypass-approvals-and-sandbox": false]
+        case .agy: ["--mode": true, "--dangerously-skip-permissions": false]
         }
     }
 
@@ -190,7 +217,7 @@ public enum TerminalAgent: String, Codable, CaseIterable, Sendable {
     ) -> String {
         let options = options.filter { chosen.contains($0.id) }.flatMap(\.arguments)
         let permission = permission.flatMap { setsPermission(options) ? nil : permissionArguments($0) } ?? []
-        let model = model.flatMap { AgentModel.isName($0) ? [modelFlag, $0] : nil } ?? []
+        let model = (model ?? defaultModelID).flatMap { AgentModel.isName($0) ? [modelFlag, $0] : nil } ?? []
         let prompt = promptFile.map { ["\"$(cat \(TmuxRemote.shellQuote($0)))\""] } ?? []
         return ([command] + drivenArguments + options + permission + model + prompt).joined(separator: " ")
     }
@@ -438,6 +465,8 @@ extension TmuxRemote {
     /// is the catalog's state.model). Codex keeps its list in
     /// ~/.codex/models_cache.json (those it lists in its picker; its default
     /// is config.toml's top-level model). Read with plutil, which macOS has.
+    /// Gemini's come from `agy models` (found in Homebrew's folder too, as
+    /// this runs without the owner's shell setup), under Lostty's default.
     public static func agentModelsCommand(_ agent: TerminalAgent) -> String {
         let find: String
         let models: String
@@ -452,6 +481,9 @@ extension TmuxRemote {
             id = "id"
             name = "name"
             byDefault = #"d=$(plutil -extract catalog.state.model raw -o - "$f" 2>/dev/null)"#
+        case .agy:
+            return #"a=$(command -v agy || echo /opt/homebrew/bin/agy); [ -x "$a" ] || exit 0;"#
+                + #" printf '#default\t%s\n' '\#(agent.defaultModelID ?? "")'; "$a" models 2>/dev/null; true"#
         case .codex:
             find = #"f="$HOME/.codex/models_cache.json""#
             models = "models"

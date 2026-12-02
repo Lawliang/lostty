@@ -144,6 +144,15 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   the phone app with push turned on. Phone Access → Push to iPhone on the
   Mac lists them, with where to get each.
 
+### Gemini (from Core)
+
+- Gemini terminals (the Antigravity CLI, `agy`) show when Gemini works, its
+  steps and when it's done, and get the zone's brief. New Gemini terminals
+  start on Neon. Resume keeps Gemini's model and permission flags, and the
+  new-terminal permission levels map to Gemini's modes.
+- Codex now also gets the zone's brief and the handoff's notes after a tool
+  step.
+
 ## What it installs
 
 - **Hooks.** Claude's PermissionRequest (it prints nothing, so it never

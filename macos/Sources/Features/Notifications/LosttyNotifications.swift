@@ -5,11 +5,14 @@ import Combine
 /// A coding agent whose hooks Lostty installs.
 enum HookAgent: String, CaseIterable {
     case claude, codex
+    /// The Antigravity CLI (`agy`), which runs Gemini.
+    case agy
 
     var title: String {
         switch self {
         case .claude: "Claude"
         case .codex: "Codex"
+        case .agy: "Gemini"
         }
     }
 
@@ -19,6 +22,25 @@ enum HookAgent: String, CaseIterable {
         switch self {
         case .claude: ".claude"
         case .codex: ".codex"
+        case .agy: ".gemini"
+        }
+    }
+
+    /// The file the agent reads its hooks from, under the home directory.
+    var hooksPath: String {
+        switch self {
+        case .claude: ".claude/settings.json"
+        case .codex: ".codex/hooks.json"
+        case .agy: ".gemini/config/hooks.json"
+        }
+    }
+
+    /// Where the agent looks for skills, under the home directory.
+    var skillsFolder: String {
+        switch self {
+        case .claude: ".claude/skills"
+        case .codex: ".codex/skills"
+        case .agy: ".gemini/config/skills"
         }
     }
 }

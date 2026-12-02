@@ -67,6 +67,7 @@ enum AgentLaunchFlags {
         case .codex: ["-m": true, "--model": true, "-a": true, "--ask-for-approval": true, "-s": true, "--sandbox": true,
                       "--full-auto": false, "--approve-for-me": false, "--dangerously-bypass-approvals-and-sandbox": false,
                       "--search": false]
+        case .agy: ["--model": true, "--mode": true, "--effort": true, "--dangerously-skip-permissions": false]
         }
     }
 
@@ -120,6 +121,7 @@ enum AgentLaunchFlags {
         case .claude: ["claude", "--resume", id]
         // Lostty types it: Codex's settings for that come first.
         case .codex: ["codex", "-c", "disable_paste_burst=true", "-c", "check_for_update_on_startup=false", "resume", id]
+        case .agy: ["agy", "--conversation", id]
         }
         return (words + flags).joined(separator: " ")
     }

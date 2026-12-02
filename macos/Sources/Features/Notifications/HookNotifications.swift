@@ -2,7 +2,7 @@
 import Foundation
 
 /// The "agent isn't connected" notifications: every launch, one bubble per
-/// installed agent (Claude, Codex) whose Lostty hooks are not set up, with a
+/// installed agent (Claude, Codex, Gemini) whose Lostty hooks are not set up, with a
 /// Connect button that installs that agent's hooks.
 enum HookNotifications {
     /// Installed agents whose hooks are missing or outdated. An unreadable
@@ -23,7 +23,11 @@ enum HookNotifications {
     static func missing(
         _ agent: HookAgent, connect: (@MainActor () -> Void)? = nil, coordination: Bool = AgentCoordination.isOn
     ) -> LosttyNotification {
-        let shows = agent == .claude ? "the trace, Ready for response and usage" : "the trace and Ready for response"
+        let shows = switch agent {
+        case .claude: "the trace, Ready for response and usage"
+        case .codex: "the trace and Ready for response"
+        case .agy: "when it's working, its steps and when it's done"
+        }
         let detail = coordination
             ? "Connect it so Lostty can check its risky actions and show \(shows)."
             : "Connect it to see \(shows)."

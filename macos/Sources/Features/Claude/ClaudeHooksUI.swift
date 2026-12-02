@@ -16,13 +16,14 @@ enum ClaudeHooksUI {
     /// Install / Not now / Show changes.
     static func offerInstall(update: Bool) {
         let alert = NSAlert()
-        alert.messageText = update ? "Update Lostty's hooks?" : "Show a trace while Claude or Codex is working?"
+        alert.messageText = update ? "Update Lostty's hooks?" : "Show a trace while Claude, Codex or Gemini is working?"
         alert.informativeText = update
-            ? "Lostty's hooks or skills are from an older Lostty, or Codex is missing them. Lostty will update its "
-                + "hooks in ~/.claude/settings.json and ~/.codex/hooks.json (a backup is saved first), and its "
-                + "lostty-* skills in ~/.claude/skills and ~/.codex/skills."
-            : "Lostty will add its hooks to ~/.claude/settings.json and, if you use Codex, ~/.codex/hooks.json "
-                + "(a backup is saved first), and its lostty-* skills to ~/.claude/skills and ~/.codex/skills. "
+            ? "Lostty's hooks or skills are from an older Lostty, or Codex or Gemini is missing them. Lostty will "
+                + "update its hooks in ~/.claude/settings.json, ~/.codex/hooks.json and ~/.gemini/config/hooks.json "
+                + "(a backup is saved first), and its lostty-* skills in each one's skills folder."
+            : "Lostty will add its hooks to ~/.claude/settings.json and, if you use them, Codex's "
+                + "~/.codex/hooks.json and Gemini's ~/.gemini/config/hooks.json (a backup is saved first), and its "
+                + "lostty-* skills to each one's skills folder. "
                 + "They do nothing outside Lostty. You can remove them from "
                 + "Lostty → Claude Integration…"
         alert.addButton(withTitle: update ? "Update" : "Install")
@@ -38,8 +39,8 @@ enum ClaudeHooksUI {
     static func showChanges(update: Bool) {
         let alert = NSAlert()
         alert.messageText = "Lostty adds these hooks"
-        alert.informativeText = "Added to the \"hooks\" section of ~/.claude/settings.json (and ~/.codex/hooks.json "
-            + "for Codex, with just the first two events). The status line feeds the usage bar; it is only "
+        alert.informativeText = "Added to the \"hooks\" section of ~/.claude/settings.json (and, with fewer events, "
+            + "to ~/.codex/hooks.json for Codex and ~/.gemini/config/hooks.json for Gemini). The status line feeds the usage bar; it is only "
             + "added when you don't have your own. Your other settings and hooks are kept."
         let scroll = NSTextView.scrollableTextView()
         scroll.frame = NSRect(x: 0, y: 0, width: 520, height: 260)

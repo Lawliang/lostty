@@ -228,6 +228,11 @@ pub fn listAgentsNote(alloc: Allocator, title: []const u8, list: []const Peer) A
         "answer about these, and mention the rest of that list only if asked.", .{ title, zone_agents });
 }
 
+/// Added to the brief of an agent that isn't Claude: a zone's brief is
+/// written for Claude, whose messaging tools the others lack.
+pub const no_messaging = "SendMessage and ListAgents are Claude's tools and aren't available to you. " ++
+    "To pass something to another agent, ask the owner to pass it on.";
+
 pub fn sessionId(root: std.json.Value) ?[]const u8 {
     if (root != .object) return null;
     const id = root.object.get("session_id") orelse return null;

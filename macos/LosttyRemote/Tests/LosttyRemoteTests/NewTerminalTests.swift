@@ -61,8 +61,22 @@ struct NewTerminalTests {
         #expect(NewTerminalRequest.isID(NewTerminalRequest.newID()))
     }
 
+    @Test func geminisModelsComeFromItsOwnList() {
+        let listed = TmuxRemote.parseAgentModels(
+            "#default\tgemini-4-neon-medium\nFetching available models...\n"
+                + "gemini-4-neon-high\tGemini 4 Neon (High)\ngemini-4-neon-medium\tGemini 4 Neon (Medium)\n"
+                + "gemini-3.8-flash-low\tGemini 3.8 Flash (Low)\n", for: .agy)
+        #expect(listed.models.map(\.id) == ["gemini-4-neon-high", "gemini-4-neon-medium", "gemini-3.8-flash-low"])
+        #expect(listed.defaultModel == AgentModel(id: "gemini-4-neon-medium", name: "Gemini 4 Neon (Medium)"))
+        // Not installed, or signed out: nothing listed.
+        #expect(TmuxRemote.parseAgentModels("", for: .agy).models.isEmpty)
+        #expect(TmuxRemote.parseAgentModels("#default\tgemini-4-neon-medium\nError: Please sign in to view available models.\n", for: .agy).models.isEmpty)
+        #expect(TerminalAgent.agy.fallbackModels.first?.id == TerminalAgent.agy.defaultModelID)
+        #expect(TmuxRemote.agentModelsCommand(.agy).contains(#""$a" models"#))
+    }
+
     @Test func eachAgentRoundTripsWithItsCommand() throws {
-        for agent in [TerminalAgent.claude, .codex, nil] {
+        for agent in [TerminalAgent.claude, .codex, .agy, nil] {
             let request = NewTerminalRequest(folder: "/x", agent: agent, id: "0123456789ab")
             #expect(NewTerminalRequest(encoded: request.encoded)?.agent == agent)
         }
@@ -74,6 +88,11 @@ struct NewTerminalTests {
         #expect(TerminalAgent.claude.commandLine(["skipPermissions", "continue"]) == "claude")
         #expect(TerminalAgent.claude.commandLine([]) == "claude")
         #expect(NewTerminalRequest(folder: "/x", agent: nil, agentOptions: ["continue"]).startCommand == nil)
+        // Gemini starts on Neon unless another model is chosen.
+        let gemini = NewTerminalRequest(folder: "/x", agent: .agy, agentOptions: ["skipApprovals", "resume"], id: "0123456789ab")
+        #expect(NewTerminalRequest(encoded: gemini.encoded)?.startCommand
+            == "agy --continue --dangerously-skip-permissions --model gemini-4-neon-medium")
+        #expect(TerminalAgent.agy.commandLine([], model: "gemini-4-neon-high") == "agy --model gemini-4-neon-high")
         // An agent this version doesn't know: not a request it can act on.
         #expect(NewTerminalRequest(encoded: #"{"id":"0123456789ab","folder":"/x","agent":"gemini"}"#) == nil)
     }
