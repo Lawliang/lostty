@@ -440,6 +440,7 @@ class AppDelegate: NSObject,
             applyUpdateSchedule(autoUpdate: ghostty.config.autoUpdate, installsAutomatically: automatic)
         }
         HookNotifications.checkAtLaunch()
+        AgentPaneWatch.start()
         if AgentCoordination.isOn {
             GuardRuntime.shared.start()
             ClaudeRuntime.shared.agentGone = { GuardRuntime.shared.agentGone($0) }
