@@ -228,6 +228,12 @@ pub fn listAgentsNote(alloc: Allocator, title: []const u8, list: []const Peer) A
         "answer about these, and mention the rest of that list only if asked.", .{ title, zone_agents });
 }
 
+/// Said at every start, in a zone or not: an agent that isn't told opens
+/// the Mac's Terminal app, where the owner's canvas doesn't show it.
+pub const in_lostty = "You are running in a Lostty terminal. To open a new terminal or start another agent session, " ++
+    "use the lostty-open-terminal skill. Never open Terminal, iTerm or another terminal app: " ++
+    "the owner can't see those on the canvas.";
+
 /// Added to the brief of an agent that isn't Claude: a zone's brief is
 /// written for Claude, whose messaging tools the others lack.
 pub const no_messaging = "SendMessage and ListAgents are Claude's tools and aren't available to you. " ++

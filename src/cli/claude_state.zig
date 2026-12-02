@@ -102,7 +102,7 @@ pub fn run(gpa: Allocator) !u8 {
                 const handoff = if (cleared) take(alloc, pane, .start) else null;
                 const brief = zoneBrief(alloc, pane, input);
                 const note: ?[]const u8 = if (brief != null and kind != .claude) zone.no_messaging else null;
-                speakTexts(alloc, kind, "SessionStart", &.{ handoff, brief, note });
+                speakTexts(alloc, kind, "SessionStart", &.{ handoff, brief, note, zone.in_lostty });
                 if (cleared) state = if (handoff != null) .fresh else .cleared;
             }
         },
