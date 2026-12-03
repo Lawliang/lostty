@@ -101,7 +101,8 @@ final class CardView: NSView, CanvasStacked {
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
-        Self.updateWindowLook(self, content: content, focused: isFocusedCard)
+        // Orca: the active card's border is OrcaKinLines' ring, not a white edge.
+        Self.updateWindowLook(self, content: content, focused: isFocusedCard, focusEdge: false)
         updateRing()
     }
 
@@ -122,10 +123,10 @@ final class CardView: NSView, CanvasStacked {
     /// shadow: deeper on the active one. The Mockup window style's: a thin
     /// edge, off-white on the active card, so you see which one has the
     /// keyboard, and a short soft shadow, the same on every card.
-    static func updateWindowLook(_ card: NSView, content: NSView, focused: Bool) {
+    static func updateWindowLook(_ card: NSView, content: NSView, focused: Bool, focusEdge: Bool = true) {
         let dark = card.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         if LosttyWindowStyle.isMockup {
-            let edge = focused ? LosttyWindowStyle.mockupText : LosttyWindowStyle.mockupBar
+            let edge = focused && focusEdge ? LosttyWindowStyle.mockupText : LosttyWindowStyle.mockupBar
             content.layer?.borderColor = LosttyWindowStyle.nsColor(edge).cgColor
             content.layer?.borderWidth = 1
             // The mockup's `0 10px 30px rgba(0, 0, 0, .45)`.
@@ -135,7 +136,7 @@ final class CardView: NSView, CanvasStacked {
             return
         }
         card.layer?.shadowOffset = CGSize(width: 0, height: -6)
-        let edge = focused ? NSColor.white : dark ? NSColor(white: 1, alpha: 0.18) : NSColor(white: 0, alpha: 0.22)
+        let edge = focused && focusEdge ? NSColor.white : dark ? NSColor(white: 1, alpha: 0.18) : NSColor(white: 0, alpha: 0.22)
         content.layer?.borderColor = edge.cgColor
         content.layer?.borderWidth = 0.5
         card.layer?.shadowOpacity = focused ? 0.45 : 0.25

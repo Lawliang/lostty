@@ -7,8 +7,10 @@ import Combine
 /// royal card facing the helper, in the colour of the royal card's zone,
 /// and fades toward the helper (into the helper's zone colour when that
 /// differs). Faint at rest; while you're in the royal card or one of its
-/// helpers it lights up, a short pulse runs along it, and the royal card
-/// gets a thin ring the line leaves from.
+/// helpers it lights up and a short pulse runs along it.
+///
+/// Also the active card's border: a thin ring just outside the focused
+/// card, in its zone's colour, which a line to or from it meets.
 ///
 /// One small layer per line in the canvas document behind the cards, so a
 /// card moving redraws only its own lines and the compositor zooms them.
@@ -19,14 +21,18 @@ final class OrcaKinLines: NSView {
     static let fadeLit: CGFloat = 0.3
     static let fadeRest: CGFloat = 0.1
     static let restOpacity: Float = 0.5
-    static let ringAlpha: CGFloat = 0.55
     /// Outside any zone.
-    static let noZone = NSColor(srgbRed: 0.85, green: 0.85, blue: 0.85, alpha: 1)
+    static let noZone = NSColor(srgbRed: 0.6, green: 0.6, blue: 0.62, alpha: 1)
 
     weak var canvas: CanvasController?
 
     private var lines: [UUID: Line] = [:]
-    private var rings: [UUID: CAShapeLayer] = [:]
+    private let ring: CAShapeLayer = {
+        let ring = CAShapeLayer()
+        ring.fillColor = nil
+        ring.isHidden = true
+        return ring
+    }()
     private var lit: Set<UUID> = []
     private var pending = false
     private var watch: AnyCancellable?
@@ -62,13 +68,19 @@ final class OrcaKinLines: NSView {
     /// Something changed (cards, focus, zones, zoom): lay the lines out
     /// again once this turn of the run loop is done.
     func refresh() {
-        guard !pending else { return }
+        guard !pending, superview != nil else { return }
         pending = true
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             pending = false
             layOut()
         }
+    }
+
+    /// A dragged card moved: follow it in this frame.
+    func refreshNow() {
+        pending = false
+        layOut()
     }
 
     // MARK: Links
@@ -97,22 +109,22 @@ final class OrcaKinLines: NSView {
         var startFacing: CGVector, endFacing: CGVector
     }
 
-    static func ends(from: CGRect, to: CGRect, out: CGFloat) -> Ends {
+    static func ends(from: CGRect, to: CGRect, out: CGFloat, in inset: CGFloat = 0) -> Ends {
         let dx = to.midX - from.midX, dy = to.midY - from.midY
         if abs(dx) / (from.width + to.width) >= abs(dy) / (from.height + to.height) {
             let right: CGFloat = dx >= 0 ? 1 : -1
             return Ends(start: CGPoint(x: right > 0 ? from.maxX + out : from.minX - out, y: from.midY),
-                        end: CGPoint(x: right > 0 ? to.minX : to.maxX, y: to.midY),
+                        end: CGPoint(x: right > 0 ? to.minX - inset : to.maxX + inset, y: to.midY),
                         startFacing: CGVector(dx: right, dy: 0), endFacing: CGVector(dx: -right, dy: 0))
         }
         let down: CGFloat = dy >= 0 ? 1 : -1
         return Ends(start: CGPoint(x: from.midX, y: down > 0 ? from.maxY + out : from.minY - out),
-                    end: CGPoint(x: to.midX, y: down > 0 ? to.minY : to.maxY),
+                    end: CGPoint(x: to.midX, y: down > 0 ? to.minY - inset : to.maxY + inset),
                     startFacing: CGVector(dx: 0, dy: down), endFacing: CGVector(dx: 0, dy: -down))
     }
 
-    static func curve(from: CGRect, to: CGRect, out: CGFloat) -> CGPath {
-        let e = ends(from: from, to: to, out: out)
+    static func curve(from: CGRect, to: CGRect, out: CGFloat, in inset: CGFloat) -> CGPath {
+        let e = ends(from: from, to: to, out: out, in: inset)
         let reach = max(28, max(abs(e.end.x - e.start.x), abs(e.end.y - e.start.y)) * 0.5)
         let path = CGMutablePath()
         path.move(to: e.start)
@@ -157,8 +169,9 @@ final class OrcaKinLines: NSView {
             canvas.model.card(card.id).map { (id: card.id, panes: card.surfaceTree.map(\.id), frame: $0.frame) }
         }
         let links = Self.links(cards, parents: SpawnCap.shared.parents)
-        let lord: UUID? = canvas.focusedCard.flatMap { focused in
-            links.first { link in link.parent == focused.id || link.child == focused.id }?.parent
+        let focused = canvas.focusedCard?.id
+        let lord: UUID? = focused.flatMap { focused in
+            links.first { link in link.parent == focused || link.child == focused }?.parent
         }
         let nowLit = Set(links.filter { link in link.parent == lord }.map { link in link.child })
         let model = canvas.model
@@ -168,6 +181,9 @@ final class OrcaKinLines: NSView {
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        if ring.superlayer == nil { host.addSublayer(ring) }
+        layOutRing(around: focused.flatMap { id in cards.first { $0.id == id }?.frame }, color: color,
+                   width: width, gap: gap)
         for child in Set(lines.keys).subtracting(links.map(\.child)) {
             lines.removeValue(forKey: child)?.remove()
         }
@@ -178,21 +194,22 @@ final class OrcaKinLines: NSView {
                 return made
             }()
             let isLit = nowLit.contains(link.child)
-            let out = isLit ? gap : 0
+            let out = link.parent == focused ? gap : 0
+            let inset = link.child == focused ? gap : 0
             let from = color(link.from), to = color(link.to)
             let shades: [CGFloat] = [from, to].flatMap { shade in [shade.redComponent, shade.greenComponent, shade.blueComponent] }
             let key: [CGFloat] = [link.from.minX, link.from.minY, link.from.width, link.from.height,
-                                  link.to.minX, link.to.minY, link.to.width, link.to.height, width, isLit ? 1 : 0] + shades
+                                  link.to.minX, link.to.minY, link.to.width, link.to.height, width, isLit ? 1 : 0, out, inset] + shades
             guard key != line.key else { continue }
             line.key = key
-            let path = Self.curve(from: link.from, to: link.to, out: out)
+            let path = Self.curve(from: link.from, to: link.to, out: out, in: inset)
             let box = path.boundingBoxOfPath.insetBy(dx: -width * 2, dy: -width * 2)
             var shift = CGAffineTransform(translationX: -box.minX, y: -box.minY)
             line.fade.frame = box
             line.mask.frame = CGRect(origin: .zero, size: box.size)
             line.mask.path = path.copy(using: &shift)
             line.mask.lineWidth = width
-            let ends = Self.ends(from: link.from, to: link.to, out: out)
+            let ends = Self.ends(from: link.from, to: link.to, out: out, in: inset)
             line.fade.startPoint = CGPoint(x: (ends.start.x - box.minX) / box.width, y: (ends.start.y - box.minY) / box.height)
             line.fade.endPoint = CGPoint(x: (ends.end.x - box.minX) / box.width, y: (ends.end.y - box.minY) / box.height)
             line.fade.colors = [from.cgColor, to.withAlphaComponent(isLit ? Self.fadeLit : Self.fadeRest).cgColor]
@@ -203,8 +220,6 @@ final class OrcaKinLines: NSView {
             line.pulse.strokeColor = from.withAlphaComponent(0.7).cgColor
             line.pulse.lineDashPattern = [NSNumber(value: Double(width * 2)), NSNumber(value: Double(width * 18))]
         }
-        layOutRings(lord: lord, links: links, color: lord.flatMap { id in links.first { $0.parent == id } }.map { color($0.from) },
-                    width: width, gap: gap, host: host)
         CATransaction.commit()
 
         let started = nowLit.subtracting(lit)
@@ -212,25 +227,18 @@ final class OrcaKinLines: NSView {
         for child in started { lines[child].map(pulseOnce) }
     }
 
-    /// The royal card of the family you're in gets a thin ring.
-    private func layOutRings(lord: UUID?, links: [Link], color: NSColor?, width: CGFloat, gap: CGFloat, host: CALayer) {
-        for (id, ring) in rings where id != lord {
-            ring.removeFromSuperlayer()
-            rings[id] = nil
+    /// The focused card's border, in its zone's colour: the same colour
+    /// and width as a line leaving it.
+    private func layOutRing(around frame: CGRect?, color: (CGRect) -> NSColor, width: CGFloat, gap: CGFloat) {
+        guard let frame else {
+            ring.isHidden = true
+            return
         }
-        guard let lord, let color, let frame = links.first(where: { $0.parent == lord })?.from else { return }
-        let ring = rings[lord] ?? {
-            let made = CAShapeLayer()
-            made.fillColor = nil
-            host.addSublayer(made)
-            rings[lord] = made
-            return made
-        }()
-        let edge = frame.insetBy(dx: -gap, dy: -gap)
         let radius = CardView.cornerRadius + gap
-        ring.path = CGPath(roundedRect: edge, cornerWidth: radius, cornerHeight: radius, transform: nil)
+        ring.isHidden = false
+        ring.path = CGPath(roundedRect: frame.insetBy(dx: -gap, dy: -gap), cornerWidth: radius, cornerHeight: radius, transform: nil)
         ring.lineWidth = width
-        ring.strokeColor = color.withAlphaComponent(Self.ringAlpha).cgColor
+        ring.strokeColor = color(frame).cgColor
     }
 
     /// A short run of dots from the royal card toward the helper, twice,
