@@ -38,6 +38,17 @@ final class CardView: NSView, CanvasStacked {
         didSet { if isSelectedCard != oldValue { updateRing() } }
     }
     private var chrome: AnyCancellable?
+    /// A wash of the card's zone's color over its bars and panes.
+    private let tint = CardTintView()
+    /// The color of the zone the card is in; nil outside every zone.
+    var zoneTint: NSColor? {
+        didSet {
+            tint.layer?.backgroundColor = zoneTint?.withAlphaComponent(Self.tintStrength).cgColor
+            tint.isHidden = zoneTint == nil
+        }
+    }
+    /// Very slight: the terminal's text keeps its colors.
+    static let tintStrength: CGFloat = 0.06
 
     var mode: Mode = .live {
         didSet { if mode != oldValue { applyMode() } }
@@ -60,6 +71,9 @@ final class CardView: NSView, CanvasStacked {
         addSubview(content)
         content.addSubview(terminal)
         content.addSubview(header)
+        tint.wantsLayer = true
+        tint.isHidden = true
+        content.addSubview(tint)
         for edges in CanvasModel.handleEdges {
             let handle = CardEdgeHandle(edges: edges, id: card.id, canvas: canvas) { [weak card] in card?.holdGrids($0) }
             handles.append(handle)
@@ -127,6 +141,7 @@ final class CardView: NSView, CanvasStacked {
     override func layout() {
         super.layout()
         content.frame = bounds
+        tint.frame = bounds
         layer?.shadowPath = CGPath(
             roundedRect: bounds, cornerWidth: Self.cornerRadius, cornerHeight: Self.cornerRadius, transform: nil)
         header.frame = NSRect(x: 0, y: 0, width: bounds.width, height: Self.headerHeight)
@@ -415,6 +430,11 @@ final class CardEdgeHandle: NSView {
     private func documentPoint(_ event: NSEvent) -> CGPoint? {
         enclosingScrollView?.documentView?.convert(event.locationInWindow, from: nil)
     }
+}
+
+/// A card's zone tint: takes no clicks.
+final class CardTintView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 /// A hosting view that never takes clicks, so they reach the view under it.

@@ -449,6 +449,10 @@ class AppDelegate: NSObject,
         if debugCards > 0 {
             let canvas = CanvasController.show(ghostty)
             for _ in 1..<max(1, debugCards) { canvas.newCard() }
+            // LOSTTY_DEBUG_ZONE=1 puts a zone round the first card.
+            if ProcessInfo.processInfo.environment["LOSTTY_DEBUG_ZONE"] != nil, let card = canvas.model.cards.first {
+                canvas.addZone(card.frame.insetBy(dx: -60, dy: -80), parent: nil)
+            }
         }
         #endif
         if AgentCoordination.isOn {
