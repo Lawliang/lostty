@@ -76,7 +76,7 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   its own, with a first message. Cards opened that way can't open more, so
   it never snowballs.
 - **Royal and peasant cards.** A card you opened (⌘T, ⌘N, a new card)
-  wears a little gold crown on its top-left corner: it's royal. A card
+  wears a little gold crown on its top-right corner: it's royal. A card
   another terminal opened (or a race) wears crossed tools: it's a peasant,
   and can't open more. Hover the badge to read which.
 - **Continue keeps settings.** Continue brings agents back with the same
