@@ -36,9 +36,8 @@ enum OrcaTier: Equatable {
     }
 }
 
-/// A card's tier, hanging off its top-left corner, tilted: a gold crown
-/// or crossed tools. As big on screen zoomed out as at 100%, like the
-/// status dot; takes no clicks.
+/// A card's tier, hanging off its top-right corner, tilted: a gold crown
+/// or crossed tools. Part of the card: it zooms with it. Takes no clicks.
 final class OrcaTierBadge: NSView {
     static let size: CGFloat = 30
     /// How far it tilts, in degrees: toward the corner.
@@ -54,8 +53,6 @@ final class OrcaTierBadge: NSView {
         }
     }
     private var watch: AnyCancellable?
-    private var zoom: NSObjectProtocol?
-    private var shownZoom: CGFloat = 1
 
     init(card: CardController) {
         self.card = card
@@ -73,29 +70,15 @@ final class OrcaTierBadge: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    /// Where it goes on a card of `bounds`, at the canvas's zoom: its
-    /// middle a little in from the top-left corner, half over the edge.
-    static func frame(in bounds: CGRect, zoom: CGFloat) -> CGRect {
-        let side = size * CanvasZoomCompensation.scale(zoom: zoom) * 1.4
-        return CGRect(x: bounds.minX - side * 0.55, y: -side * 0.58, width: side, height: side)
+    /// Where it goes on a card of `bounds`: its middle a little in from
+    /// the top-right corner, half over the edge.
+    static func frame(in bounds: CGRect) -> CGRect {
+        let side = size * 1.4
+        return CGRect(x: bounds.maxX - side * 0.45, y: -side * 0.58, width: side, height: side)
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if let zoom { NotificationCenter.default.removeObserver(zoom) }
-        zoom = nil
-        guard let scroll = enclosingScrollView else { return }
-        // On a new zoom the card places it again at its new size.
-        shownZoom = scroll.magnification
-        zoom = NotificationCenter.default.addObserver(
-            forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, let now = self.enclosingScrollView?.magnification, now != self.shownZoom else { return }
-                self.shownZoom = now
-                self.superview?.needsLayout = true
-            }
-        }
         refresh()
     }
 

@@ -29,7 +29,7 @@ final class CardView: NSView, CanvasStacked {
     private let header: CardHeaderView
     private let terminal: CardTerminalHost
     private var handles: [CardEdgeHandle] = []
-    /// Orca: royal or peasant, on the top-left corner.
+    /// Orca: royal or peasant, on the top-right corner.
     private let tier: OrcaTierBadge
     private lazy var ring = CanvasSelectionRing(on: self)
     private var rename: CardRenameOverlay?
@@ -140,7 +140,7 @@ final class CardView: NSView, CanvasStacked {
         header.frame = NSRect(x: 0, y: 0, width: bounds.width, height: Self.headerHeight)
         terminal.frame = NSRect(x: 0, y: Self.headerHeight, width: bounds.width, height: max(0, bounds.height - Self.headerHeight))
         for handle in handles { handle.frame = CanvasModel.handleFrame(for: handle.edges, in: bounds) }
-        tier.frame = OrcaTierBadge.frame(in: bounds, zoom: enclosingScrollView?.magnification ?? 1)
+        tier.frame = OrcaTierBadge.frame(in: bounds)
         rename?.frame = bounds
         updateRing()
     }
