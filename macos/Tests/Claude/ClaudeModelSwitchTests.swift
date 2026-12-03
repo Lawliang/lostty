@@ -41,6 +41,7 @@ struct ClaudeModelQueueTests {
         var idle: Bool? = true
         var input = TicketDelivery.Input.empty
         var draft = TicketDelivery.Draft.empty
+        var asks = false
         var sent: [String] = []
         var switched: [UUID: ClaudeModelQueue.Switch] = [:]
         var later: [@MainActor () -> Void] = []
@@ -60,10 +61,11 @@ struct ClaudeModelQueueTests {
             draft: { _, _ in fake.draft },
             keys: { _, keys in
                 fake.sent.append([ClaudeModelQueue.stashKey: "ctrl-s", ClaudeModelQueue.cutKeys: "cut",
-                                  ClaudeModelQueue.pasteKey: "paste"][keys] ?? keys)
+                                  ClaudeModelQueue.pasteKey: "paste", ClaudeModelQueue.returnKey: "return"][keys] ?? keys)
                 return true
             },
             type: { _, text in fake.sent.append(text); return true },
+            asksToSwitch: { _ in fake.asks },
             switched: { pane, next in fake.switched[pane] = next },
             schedule: { _, work in fake.later.append(work) }))
     }
@@ -113,6 +115,36 @@ struct ClaudeModelQueueTests {
         fake.idle = nil
         fake.runLater()
         #expect(switches.queued.isEmpty)
+    }
+
+    @Test func claudesSwitchQuestionIsAnsweredYes() {
+        let fake = Pane()
+        let switches = queue(fake)
+        switches.pick(sonnet, in: pane, current: "Opus 5.5")
+        fake.runLater()
+        #expect(fake.sent == ["/model claude-sonnet-5-5"])
+        fake.asks = true
+        fake.runLater()
+        #expect(fake.sent == ["/model claude-sonnet-5-5", "return"])
+        fake.runLater()
+        #expect(fake.sent == ["/model claude-sonnet-5-5", "return"])
+    }
+
+    @Test func noQuestionMeansNoReturnAfterAFewLooks() {
+        let fake = Pane()
+        let switches = queue(fake)
+        switches.pick(sonnet, in: pane, current: "Opus 5.5")
+        for _ in 0..<6 { fake.runLater() }
+        #expect(fake.sent == ["/model claude-sonnet-5-5"])
+        fake.asks = true
+        fake.runLater()
+        #expect(fake.sent == ["/model claude-sonnet-5-5"])
+    }
+
+    @Test func theQuestionIsReadOffTheScreen() {
+        let dialog = "Switch model?\nYour next response will be slower and use more tokens\n❯ 1. Yes, switch to Sonnet 5.5\n  2. No, go back"
+        #expect(ClaudeModelQueue.asksToSwitch(in: dialog))
+        #expect(!ClaudeModelQueue.asksToSwitch(in: "❯ /model claude-sonnet-5-5"))
     }
 
     let luna = AgentModel(id: "gpt-6-luna", name: "GPT-6-Luna")

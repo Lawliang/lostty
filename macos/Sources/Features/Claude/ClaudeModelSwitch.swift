@@ -127,7 +127,9 @@ final class PaneAgentModels: ObservableObject {
 /// Model switches picked in the bar, by pane. Each waits until the pane's
 /// agent is idle with its input box showing, then types `/model <id>`.
 /// Text in Claude's box goes to Claude Code's stash (Ctrl+S) first, which
-/// puts it back once the command is sent. Codex and Gemini have no stash:
+/// puts it back once the command is sent. Mid-conversation, Claude Code asks
+/// "Switch model?" (its cache is lost); the owner chose the switch in the
+/// bar, so Lostty answers with its preselected "Yes, switch to …". Codex and Gemini have no stash:
 /// one typed line is cut (Ctrl+E, Ctrl+U) and pasted back after (Ctrl+Y);
 /// more than one waits for the box to empty, as only a line comes back.
 @MainActor
@@ -145,6 +147,8 @@ final class ClaudeModelQueue: ObservableObject {
         /// Sends control keys, as Ghostty's `text:` action spells them.
         var keys: (UUID, String) -> Bool
         var type: (UUID, String) -> Bool
+        /// Whether Claude Code shows its "Switch model?" question.
+        var asksToSwitch: (UUID) -> Bool
         /// The switch was typed.
         var switched: (UUID, Switch) -> Void
         var schedule: (TimeInterval, @escaping @MainActor () -> Void) -> Void
@@ -162,6 +166,11 @@ final class ClaudeModelQueue: ObservableObject {
     static let stashKey = "\\x13"
     static let cutKeys = "\\x05\\x15"
     static let pasteKey = "\\x19"
+    static let returnKey = "\\r"
+    /// How often, and how many times, Lostty looks for Claude Code's
+    /// "Switch model?" after typing the command.
+    static let confirmDelay: TimeInterval = 1
+    static let confirmTries = 4
 
     @Published private(set) var queued: [UUID: Switch] = [:]
     private let hands: Hands
@@ -211,10 +220,14 @@ final class ClaudeModelQueue: ObservableObject {
             case .none:
                 return false
             case .empty:
-                return hands.type(pane, command)
+                guard hands.type(pane, command) else { return false }
+                confirmSoon(pane)
+                return true
             case .typed:
                 guard hands.keys(pane, Self.stashKey) else { return false }
-                hands.schedule(Self.stashDelay) { [hands] in _ = hands.type(pane, command) }
+                hands.schedule(Self.stashDelay) { [weak self, hands] in
+                    if hands.type(pane, command) { self?.confirmSoon(pane) }
+                }
                 return true
             }
         }
@@ -230,6 +243,23 @@ final class ClaudeModelQueue: ObservableObject {
                 hands.schedule(Self.pasteDelay) { _ = hands.keys(pane, Self.pasteKey) }
             }
             return true
+        }
+    }
+
+    /// Claude Code's "Switch model?" question, its yes still offered.
+    static func asksToSwitch(in screen: String) -> Bool {
+        screen.contains("Switch model?") && screen.contains("Yes, switch to")
+    }
+
+    /// Says yes to Claude Code's "Switch model?" if it asks, within a few
+    /// seconds of the command.
+    private func confirmSoon(_ pane: UUID, tries: Int = ClaudeModelQueue.confirmTries) {
+        hands.schedule(Self.confirmDelay) { [weak self, hands] in
+            if hands.asksToSwitch(pane) {
+                _ = hands.keys(pane, Self.returnKey)
+            } else if tries > 1 {
+                self?.confirmSoon(pane, tries: tries - 1)
+            }
         }
     }
 }
@@ -250,6 +280,7 @@ extension ClaudeModelQueue.Hands {
             draft: { pane, agent in screen(pane).map { TicketDelivery.draft(in: $0, of: agent) } ?? .none },
             keys: { pane, keys in PaneTyping.surface(pane)?.surfaceModel?.perform(action: "text:" + keys) ?? false },
             type: { pane, text in PaneTyping.surface(pane).map { TicketDelivery.type(text, into: $0) } ?? false },
+            asksToSwitch: { pane in screen(pane).map(ClaudeModelQueue.asksToSwitch(in:)) ?? false },
             switched: { pane, next in PaneAgentModels.shared.seen(pane, next.agent, next.model.id) },
             schedule: { delay, work in
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { work() } }
