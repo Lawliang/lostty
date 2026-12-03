@@ -314,11 +314,31 @@ struct CardHeaderContent: View {
         return Color(nsColor: LosttyWindowStyle.titleColor(skin: skin, bar: bar).withAlphaComponent(1))
     }
 
-    /// The Mockup window style's: the agent's name and the title, bold, and
-    /// nothing else but a ticket's key.
+    /// The Mockup window style's: the agent's name and a ticket's key, and
+    /// the title under them, a little bigger. Only the title when there's
+    /// no name.
     private var mockupTitle: some View {
         let topic = CardController.topic(title: card.title, claim: card.claim, recap: card.titleOverride == nil ? card.recap : nil)
-        return HStack(spacing: 6) {
+        return VStack(alignment: .leading, spacing: 2) {
+            if card.agentName != nil || card.ticketKey != nil { mockupName }
+            if !topic.isEmpty || card.agentName == nil {
+                Text(topic)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(mockupTitleColor)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+        }
+    }
+
+    private var mockupName: some View {
+        HStack(spacing: 6) {
+            if let name = card.agentName {
+                Text(name)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(mockupTitleColor.opacity(0.7))
+                    .lineLimit(1)
+            }
             if let key = card.ticketKey {
                 Text(key)
                     .font(PaneFont.mono(10.5, .semibold))
@@ -328,11 +348,6 @@ struct CardHeaderContent: View {
                     .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
                     .help("Working on \(key)")
             }
-            Text([card.agentName, topic.isEmpty ? nil : topic].compactMap { $0 }.joined(separator: " · "))
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(mockupTitleColor)
-                .lineLimit(1)
-                .truncationMode(.tail)
         }
     }
 

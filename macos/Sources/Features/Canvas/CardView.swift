@@ -12,7 +12,8 @@ import SwiftUI
 /// card.
 final class CardView: NSView, CanvasStacked {
     /// A standard title bar's height, or the Mockup window style's.
-    static var headerHeight: CGFloat { ClaudeUsageBar.height }
+    /// The Mockup style's has two rows: the agent's name, its title under it.
+    static var headerHeight: CGFloat { LosttyWindowStyle.isMockup ? 46 : ClaudeUsageBar.height }
     /// The header and bottom bar: a card's height past its panes'.
     static var chromeHeight: CGFloat { headerHeight + ClaudeUsageBar.height }
     static let cornerRadius: CGFloat = 10
