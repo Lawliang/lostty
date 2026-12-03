@@ -11,11 +11,12 @@ extension CanvasController {
         DispatchQueue.main.asyncAfter(deadline: .now() + CanvasZoom.settle, execute: work)
     }
 
-    /// ⌃⌘J: the next pane waiting on you, oldest first, round and round:
-    /// its card at 100% and the pane focused. Nothing, when none is.
+    /// ⌃⌘J: the next pane waiting on you, round and round (Orca: needs
+    /// permission first, then failed, then oldest wait): its card at 100%
+    /// and the pane focused. Nothing, when none is.
     func jump() {
         let panes = Set(cards.flatMap { $0.surfaceTree.map(\.id) })
-        guard let id = waits.next(after: focusedCard?.focusedSurface?.id, among: panes),
+        guard let id = CanvasAttention.shared.next(after: focusedCard?.focusedSurface?.id, among: panes),
               let card = cards.first(where: { $0.surfaceTree.contains { $0.id == id } }),
               let surface = card.surfaceTree.first(where: { $0.id == id })
         else { return }

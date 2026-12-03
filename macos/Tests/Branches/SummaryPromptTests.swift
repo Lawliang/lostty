@@ -18,7 +18,7 @@ struct SummaryPromptTests {
         let prompt = SummaryPrompt.build(branch: "feat", base: "main", log: "Add X\n", diff: diff, stat: "a.swift | 900 +")
         #expect(prompt.utf8.count <= SummaryPrompt.limit + 32)
         #expect(prompt.contains("Files changed:\na.swift | 900 +"))
-        #expect(prompt.hasSuffix("[diff truncated]"))
+        #expect(prompt.contains("bytes omitted)"))
     }
 
     @Test func aHugeLogIsCappedToo() {

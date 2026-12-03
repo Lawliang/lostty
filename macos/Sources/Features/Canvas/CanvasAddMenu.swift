@@ -10,13 +10,14 @@ import SwiftUI
 /// list of agents (AgentRecipe) to the pill's left instead.
 final class CanvasAddMenuView: NSView {
     enum Item: CaseIterable {
-        case terminal, agent, zone
+        case terminal, agent, zone, race
 
         var title: String {
             switch self {
             case .terminal: "New Terminal"
             case .agent: "New Agent"
             case .zone: "New Zone"
+            case .race: "Race…"
             }
         }
 
@@ -25,6 +26,7 @@ final class CanvasAddMenuView: NSView {
             case .terminal: "terminal"
             case .agent: "person.2"
             case .zone: "square.dashed"
+            case .race: "flag.checkered"
             }
         }
 
@@ -34,6 +36,7 @@ final class CanvasAddMenuView: NSView {
             case .terminal: "t"
             case .agent: "a"
             case .zone: "z"
+            case .race: "r"
             }
         }
     }

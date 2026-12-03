@@ -4,6 +4,7 @@ const Action = @import("ghostty.zig").Action;
 const protocol = @import("claude/protocol.zig");
 const claude_state = @import("claude_state.zig");
 const ticket_branch = @import("ticket_branch.zig");
+const orca = @import("editions/orca/ticket.zig");
 
 pub const user_var_name = "LOSTTY_TICKET";
 
@@ -30,15 +31,17 @@ const verbs = [_]struct { name: []const u8, min: usize, max: usize }{
     .{ .name = "add", .min = 2, .max = 3 },
     .{ .name = "assign", .min = 2, .max = 2 },
     .{ .name = "list", .min = 0, .max = 0 },
+    .{ .name = "show", .min = 1, .max = 1 },
     .{ .name = "working", .min = 1, .max = 1 },
 };
 
 const usage =
     \\usage: lostty +ticket review <key> "<one line on what changed>"
     \\       lostty +ticket blocked <key> "<why>"
-    \\       lostty +ticket add "<feature>" "<summary>" ["<details>"]
+    \\       lostty +ticket add "<feature>" "<summary>" ["<details>"] [--after <key>]
     \\       lostty +ticket assign <key> "<feature>"
     \\       lostty +ticket list
+    \\       lostty +ticket show <key>
     \\       lostty +ticket working "<feature>"
     \\
 ;
@@ -52,11 +55,13 @@ const usage =
 /// working "Karaoke"`, so the zone's other agents know.
 /// These write their arguments to the pane's terminal as the LOSTTY_TICKET
 /// user var, as +claude-state does, so the app knows which pane sent it,
-/// and print "sent". The app applies one only if that pane may: the
-/// report is one-way, so it can't say. `working` also names a branch
+/// and print "sent" with the agent's next step. The app applies one only
+/// if that pane may; the report is one-way, so a refusal comes back as
+/// typed news. `working` also names a branch
 /// Lostty made for a new worktree after the feature (`ticket_branch`).
-/// `list` prints the project's tickets from the pane's zone file. A bad
-/// call prints usage and exits 1.
+/// `list` prints the project's tickets from the pane's zone file, and
+/// `show <key>` one ticket in full from the Orca edition's ticket file. A
+/// bad call prints usage and exits 1.
 pub fn run(gpa: Allocator) !u8 {
     var arena_state = std.heap.ArenaAllocator.init(gpa);
     defer arena_state.deinit();
@@ -72,7 +77,11 @@ pub fn run(gpa: Allocator) !u8 {
     defer err.flush() catch {};
 
     const argv = try std.process.argsAlloc(alloc);
-    const args = parse(argsAfter(argv)) orelse {
+    const split = try orca.splitAfter(alloc, argsAfter(argv)) orelse {
+        try err.writeAll(usage);
+        return 1;
+    };
+    const args = parse(split.args) orelse {
         try err.writeAll(usage);
         return 1;
     };
@@ -89,14 +98,15 @@ pub fn run(gpa: Allocator) !u8 {
         try out.writeAll("\n");
         return 0;
     }
-    const seq = try protocol.encodeUserVar(alloc, user_var_name, try json(alloc, args), std.posix.getenv("TMUX") != null);
+    if (std.mem.eql(u8, args[0], "show")) return orca.runShow(alloc, pane, args[1], out, err);
+    const seq = try protocol.encodeUserVar(alloc, user_var_name, try json(alloc, try orca.withAfter(alloc, args, split.after)), std.posix.getenv("TMUX") != null);
     const tty = claude_state.openTerminal(alloc) orelse {
         try err.writeAll("ticket: can't reach this pane's terminal\n");
         return 1;
     };
     defer tty.close();
     try claude_state.writeWhole(tty, seq);
-    try out.writeAll("sent\n");
+    try out.print("{s}\n", .{orca.reply(args[0])});
     if (std.mem.eql(u8, args[0], "working")) {
         if (ticket_branch.rename(alloc, ".", args[1])) |branch| try out.print("branch is now {s}\n", .{branch});
     }
@@ -186,6 +196,8 @@ test "ticket: parse takes each verb with its arguments only" {
     try t.expect(parse(&.{ "assign", "TB-7" }) == null);
     try t.expect(parse(&.{"list"}) != null);
     try t.expect(parse(&.{ "list", "Login" }) == null);
+    try t.expect(parse(&.{ "show", "TB-8" }) != null);
+    try t.expect(parse(&.{"show"}) == null);
 }
 
 test "ticket: argsAfter skips the program and the action" {
@@ -231,4 +243,5 @@ test "ticket: the report reaches the app as LOSTTY_TICKET" {
 
 test {
     _ = ticket_branch;
+    _ = orca;
 }

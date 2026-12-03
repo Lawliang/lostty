@@ -270,7 +270,7 @@ struct ClaudeRuntimeIdleTests {
     @Test func aPermissionQuestionIsNotIdle() {
         let runtime = makeRuntime()
         runtime.apply(.busy, to: pane)
-        runtime.apply(.idle, to: pane, permission: true)
+        runtime.apply(.idle, to: pane, wait: .permission)
         #expect(runtime.idleSince(pane) == nil)
     }
 

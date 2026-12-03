@@ -15,6 +15,8 @@ struct TerminalNotice: Identifiable, Equatable {
     var agent: String?
     var project: ProjectLabel?
     var recap: RequestRecap
+    /// Why the agent stopped: a finished turn or a failed one.
+    var wait: PaneWait = .finished
     /// The canvas project zone of its pane: it stacks with the zone's others.
     var zone: UUID?
     var posted = Date()
@@ -61,9 +63,12 @@ final class TerminalNotices: ObservableObject {
     /// awaits a response, its notice, once its conversation names the
     /// request and the reply.
     func requestEnded(pane: UUID, path: String, since: Date) {
-        guard awaiting.contains(pane), !hidden(), let surface = (NSApp.delegate as? AppDelegate)?.findSurface(forUUID: pane) else { return }
+        // Orca: its banners need the recap even when bubbles are off; post() drops the bubble.
+        guard awaiting.contains(pane), let surface = (NSApp.delegate as? AppDelegate)?.findSurface(forUUID: pane) else { return }
+        let ended = Date()
         let header = CanvasController.shared?.headerTitle(ofPane: pane)
         let title = Self.title(header?.topic ?? surface.title)
+        let wait = ClaudeRuntime.shared.waits[pane] ?? .finished
         let pwd = SkinsRuntime.shared.manager.panes[pane]?.pwd
         let zone = CanvasController.shared?.projectZone(ofPane: pane)
         // Codex words its conversation another way.
@@ -74,7 +79,10 @@ final class TerminalNotices: ObservableObject {
                 if let conversation { recap = await RequestRecap.read(conversation, since: since) }
                 return (pwd.flatMap { ProjectLabel.read(pwd: $0) }, recap)
             }.value
-            post(TerminalNotice(pane: pane, title: title, agent: header?.agent, project: project, recap: recap, zone: zone))
+            // Orca: its notification policy, and a banner while Lostty is behind.
+            let notice = TerminalNotice(
+                pane: pane, title: title, agent: header?.agent, project: project, recap: recap, wait: wait, zone: zone)
+            OrcaNotices.shared.turnEnded(notice, at: ended) { self.post($0) }
         }
     }
 

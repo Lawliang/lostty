@@ -48,6 +48,11 @@ struct DesignGalleryScreen: View {
             command: "2.1.296", activity: Date().addingTimeInterval(-10),
             skin: SessionSkin(encoded: "2a1b33,,b98ad6"), repo: "lostty", branch: "stay-awake"),
         RemoteSession(
+            id: "$6", name: "lostty-3", surface: "E", owner: 1, claude: .waiting,
+            title: "✳ Split the inbox", path: "/Users/alex/projectrepos/lostty/.claude/worktrees/orca-phone",
+            command: "2.1.296", activity: Date().addingTimeInterval(-200),
+            skin: SessionSkin(encoded: "1b2433,,8ab4f8"), repo: "lostty", branch: "orca/phone"),
+        RemoteSession(
             id: "$5", name: "api-server", surface: "D", owner: 1,
             title: "~/projectrepos/api-server", path: "/Users/alex/projectrepos/api-server", command: "zsh",
             activity: Date().addingTimeInterval(-2 * 3600), repo: "api-server", branch: "main"),

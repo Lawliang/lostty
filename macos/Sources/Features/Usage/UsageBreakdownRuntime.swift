@@ -15,12 +15,17 @@ final class UsageBreakdownRuntime: ObservableObject {
     @Published private(set) var isCounting = false
 
     private let ledger: UsageLedger
+    private let editionLedger: UsageLedger
     private let counter: UsageCounter
     private let now: () -> Date
     private var countedAt: Date?
 
-    init(ledger: UsageLedger = .shared, counter: UsageCounter = UsageCounter(), now: @escaping () -> Date = Date.init) {
+    init(
+        ledger: UsageLedger = .shared, editionLedger: UsageLedger = OrcaUsage.ledger,
+        counter: UsageCounter = UsageCounter(), now: @escaping () -> Date = Date.init
+    ) {
         self.ledger = ledger
+        self.editionLedger = editionLedger
         self.counter = counter
         self.now = now
     }
@@ -35,7 +40,7 @@ final class UsageBreakdownRuntime: ObservableObject {
         isCounting = true
         let since = now - UsageBreakdown.week
         let conversations = ledger.conversations(now: now)
-        let runs = ledger.runs(now: now)
+        let runs = ledger.runs(now: now) + editionLedger.runs(now: now)
         let counter = counter
         return Task {
             let code = await counter.count(conversations, since: since)

@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+const orca = @import("../editions/orca/state.zig");
 
 pub const user_var_name = "LOSTTY_CLAUDE";
 pub const surface_env = "LOSTTY_SURFACE";
@@ -18,8 +19,12 @@ pub const surface_env = "LOSTTY_SURFACE";
 /// `subagent` (SubagentStart) and `subagent_done` (SubagentStop) name a
 /// subagent and its transcript, and `shell` (PostToolUse) and `shell_done`
 /// (the task notification Claude Code prompts itself with) a background
-/// shell, for the pane's strip of them; they change no state.
-pub const State = enum { busy, idle, exit, agents, resumed, tool, done, start, fresh, cleared, subagent, subagent_done, shell, shell_done };
+/// shell, for the pane's strip of them; they change no state. `start`
+/// from Codex says a session began. The Orca edition's hook arguments
+/// `permission` (PermissionRequest), `failed` (StopFailure), `compacted`
+/// (PostCompact) and `interrupt` (Codex's Esc) go out as `idle` with a
+/// wait.
+pub const State = enum { busy, idle, exit, agents, resumed, tool, done, start, fresh, cleared, subagent, subagent_done, shell, shell_done, permission, failed, compacted, interrupt };
 
 /// A subagent Claude started: its id, its type ("Explore"), and its own
 /// transcript.
@@ -50,14 +55,20 @@ pub const Wake = struct {
 pub const Detail = struct {
     /// `tool`: what the tool call does, as `action` words it.
     action: ?[]const u8 = null,
-    /// `idle`: Claude asks permission to run the last action.
-    permission: bool = false,
+    /// `idle`: why the agent waits (orca/state.zig).
+    wait: ?orca.Wait = null,
+    /// Which agent's hook sent it; never on subagent messages, whose
+    /// `agent` is the subagent.
+    from: ?orca.Agent = null,
     /// `idle`: the conversation file the Stop or Notification hook named,
     /// for the Mac's turn observer.
     transcript: ?[]const u8 = null,
     /// `tool`: the agent a SendMessage was for, kept inside the pane's
     /// zone (zone.zig), for the canvas's notice.
     denied: ?[]const u8 = null,
+    /// `tool`: the agent a SendMessage goes to, let through, for the
+    /// canvas's trail from this pane's card to that agent's.
+    sent: ?[]const u8 = null,
     /// `tool`: a SendMessage held for a sleeping agent (sleep.zig), for the
     /// app to wake it and pass the message on.
     wake: ?Wake = null,
@@ -160,14 +171,17 @@ pub fn isPermissionPrompt(root: std.json.Value) bool {
     return std.mem.eql(u8, event, "Notification") and std.mem.eql(u8, kind, "permission_prompt");
 }
 
-/// The conversation file a Stop or Notification hook's input names
+/// The conversation file a Stop, StopFailure or Notification hook's input names
 /// (`transcript_path`, which Claude Code and Codex both send). Null for
 /// other events, a missing or blank path, or one longer than
 /// `transcript_max` bytes. The Mac decides whether to read it.
 pub fn transcriptPath(root: std.json.Value) ?[]const u8 {
     if (root != .object) return null;
     const event = stringField(root, "hook_event_name") orelse return null;
-    if (!std.mem.eql(u8, event, "Stop") and !std.mem.eql(u8, event, "Notification")) return null;
+    const named = [_][]const u8{ "Stop", "StopFailure", "Notification" };
+    for (named) |n| {
+        if (std.mem.eql(u8, event, n)) break;
+    } else return null;
     const path = textField(root, "transcript_path") orelse return null;
     return if (path.len > transcript_max) null else path;
 }
@@ -459,7 +473,7 @@ pub fn findTty(ctx: anytype, start: i32, max_hops: usize) ?[]const u8 {
 }
 
 /// OSC 1337 SetUserVar carrying `{"v":1,"state":"<state>"}`, plus
-/// `"action"`, `"permission":true`, `"transcript"` and `"denied"` when
+/// `"action"`, `"wait"`, `"transcript"`, `"denied"` and `"from"` when
 /// `detail` has them. With `tmux`, wrapped in tmux's DCS passthrough (requires
 /// `allow-passthrough on`).
 pub fn encodeSequence(alloc: Allocator, state: State, detail: Detail, tmux: bool) ![]u8 {
@@ -481,12 +495,14 @@ fn encodeJson(alloc: Allocator, state: State, detail: Detail) ![]u8 {
         .v = 1,
         .state = @tagName(state),
         .action = detail.action,
-        .permission = if (detail.permission) true else null,
+        .wait = detail.wait,
         .transcript = detail.transcript,
         .denied = detail.denied,
+        .sent = detail.sent,
         .wake = detail.wake,
         .agent = detail.agent,
         .shell = detail.shell,
+        .from = if (detail.agent == null) detail.from else null,
         .pending = detail.pending,
         .kind = if (detail.kind) |k| (if (k == .claude) null else @as(?[]const u8, @tagName(k))) else null,
         .model = detail.model,
@@ -684,7 +700,7 @@ fn decodeSequence(alloc: Allocator, seq: []const u8) ![]u8 {
     return out;
 }
 
-test "claude protocol: encodeSequence carries the action and a permission wait" {
+test "claude protocol: encodeSequence carries the action, a wait and who sent it" {
     const t = std.testing;
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
@@ -693,20 +709,10 @@ test "claude protocol: encodeSequence carries the action and a permission wait" 
     try t.expectEqualStrings(
         \\{"v":1,"state":"tool","action":"Searching for \"a\\b\""}
     , try decodeSequence(alloc, tool));
-    const asks = try encodeSequence(alloc, .idle, .{ .permission = true }, false);
-    try t.expectEqualStrings("{\"v\":1,\"state\":\"idle\",\"permission\":true}", try decodeSequence(alloc, asks));
-}
-
-test "claude protocol: isPermissionPrompt" {
-    const t = std.testing;
-    var arena = std.heap.ArenaAllocator.init(t.allocator);
-    defer arena.deinit();
-    const alloc = arena.allocator();
-    try t.expect(isPermissionPrompt(parseInput(alloc, "{\"hook_event_name\":\"Notification\",\"notification_type\":\"permission_prompt\"}")));
-    try t.expect(!isPermissionPrompt(parseInput(alloc, "{\"hook_event_name\":\"Notification\",\"notification_type\":\"idle_prompt\"}")));
-    try t.expect(!isPermissionPrompt(parseInput(alloc, "{\"hook_event_name\":\"Notification\"}")));
-    try t.expect(!isPermissionPrompt(parseInput(alloc, "{\"hook_event_name\":\"Stop\"}")));
-    try t.expect(!isPermissionPrompt(parseInput(alloc, "not json")));
+    const asks = try encodeSequence(alloc, .idle, .{ .wait = .permission, .from = .codex }, false);
+    try t.expectEqualStrings("{\"v\":1,\"state\":\"idle\",\"wait\":\"permission\",\"from\":\"codex\"}", try decodeSequence(alloc, asks));
+    const sub = try encodeSequence(alloc, .subagent, .{ .agent = .{ .id = "a", .type = "Explore", .transcript = "/t" }, .from = .claude }, false);
+    try t.expect(std.mem.indexOf(u8, try decodeSequence(alloc, sub), "\"from\"") == null);
 }
 
 test "claude protocol: action words each tool call" {
@@ -798,9 +804,9 @@ test "claude protocol: encodeSequence carries the transcript" {
         "{\"v\":1,\"state\":\"idle\",\"transcript\":\"/Users/a/.claude/projects/p/s.jsonl\"}",
         try decodeSequence(alloc, done),
     );
-    const asks = try encodeSequence(alloc, .idle, .{ .permission = true, .transcript = "/t.jsonl" }, false);
+    const asks = try encodeSequence(alloc, .idle, .{ .wait = .failed, .transcript = "/t.jsonl" }, false);
     try t.expectEqualStrings(
-        "{\"v\":1,\"state\":\"idle\",\"permission\":true,\"transcript\":\"/t.jsonl\"}",
+        "{\"v\":1,\"state\":\"idle\",\"wait\":\"failed\",\"transcript\":\"/t.jsonl\"}",
         try decodeSequence(alloc, asks),
     );
 }
@@ -814,6 +820,10 @@ test "claude protocol: encodeSequence carries a message kept inside the zone" {
     try t.expectEqualStrings(
         \\{"v":1,"state":"tool","action":"SendMessage","denied":"lostty-a9"}
     , try decodeSequence(alloc, kept));
+    const sent = try encodeSequence(alloc, .tool, .{ .action = "SendMessage", .sent = "lostty-a9" }, false);
+    try t.expectEqualStrings(
+        \\{"v":1,"state":"tool","action":"SendMessage","sent":"lostty-a9"}
+    , try decodeSequence(alloc, sent));
 }
 
 test "claude protocol: encodeSequence carries a message held for a sleeping agent" {

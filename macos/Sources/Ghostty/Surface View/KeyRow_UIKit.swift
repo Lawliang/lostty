@@ -10,12 +10,15 @@ extension Ghostty {
         static let keyGap: CGFloat = 6
 
         var onKey: ((MobileInput.RowKey) -> Void)?
+        /// Orca edition: a saved prompt picked, to type.
+        var onText: ((String) -> Void)?
         private let tap = UIImpactFeedbackGenerator(style: .light)
 
         init() {
             super.init(frame: CGRect(x: 0, y: 0, width: 0, height: Self.rowHeight), inputViewStyle: .keyboard)
             allowsSelfSizing = true
-            let keys = UIStackView(arrangedSubviews: [MobileInput.RowKey.esc, .keyboard].map(button))
+            let prompts = SavedPromptsStore.keyRowButton { [weak self] in self?.onText?($0) }
+            let keys = UIStackView(arrangedSubviews: [MobileInput.RowKey.esc, .keyboard].map(button) + [prompts])
             keys.axis = .horizontal
             keys.distribution = .fillEqually
             keys.spacing = Self.keyGap

@@ -111,6 +111,7 @@ enum HookNotifications {
         guard !installed.isEmpty else { return }
         DispatchQueue.global(qos: .utility).async {
             let cli = ClaudeHooksCLI()
+            OrcaSkills.refresh(cli)
             let missing = missingAgents(installed: installed, status: { cli.status(agent: $0) })
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {

@@ -52,6 +52,8 @@ final class NotesKeeper {
 
     private(set) var log = NoteLog()
     private(set) var isKeeping = false
+    /// Orca edition: told of each save, for push.
+    var onSave: ((NoteLog, [String: PhoneNoteSettings]) -> Void)?
 
     private let folder: NotesFolder
     /// The sessions now, nil when unknown; called off the main thread.
@@ -141,6 +143,7 @@ final class NotesKeeper {
     private func save() {
         log.prune(now: Date())
         do { try folder.save(log) } catch { return }
+        onSave?(log, phones)
         // The phone's watch re-lists, and reads the notes with it. Our own
         // listing that follows finds nothing new, so this doesn't loop.
         let signal = signal

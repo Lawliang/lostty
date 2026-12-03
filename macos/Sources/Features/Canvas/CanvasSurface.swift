@@ -455,6 +455,8 @@ final class CanvasSurfaceView: NSView {
     private let grid = CanvasGridView(frame: .zero)
     private let notifications = CanvasNotificationsView(rootView: NotificationStackView())
     let arrows = CanvasArrowsView()
+    let trailState = MessageTrailState()
+    private lazy var trail = PassthroughHostingView(rootView: MessageTrailCanvas(state: trailState))
     /// The cards that wait on you, for `arrows`.
     var arrowTargets: () -> [CanvasArrows.Target] = { [] }
     private let zoomState = CanvasZoomMeterState()
@@ -477,6 +479,11 @@ final class CanvasSurfaceView: NSView {
         zoomMeter.translatesAutoresizingMaskIntoConstraints = false
         addSubview(zoomMeter)
         addSubview(arrows)
+        trailState.viewport = { [weak self] in
+            guard let self else { return (.zero, 1) }
+            return (scrollView.shownRect, scrollView.shownZoom)
+        }
+        addSubview(trail)
         // As big as its bubbles, at the top right.
         notifications.sizingOptions = [.intrinsicContentSize]
         notifications.translatesAutoresizingMaskIntoConstraints = false
@@ -530,6 +537,7 @@ final class CanvasSurfaceView: NSView {
         }
         dock.frame = CanvasDockView.frame(size: dock.fittingSize, in: bounds)
         arrows.frame = bounds
+        trail.frame = bounds
         updateArrows()
         // Its button `margin` in from the bottom right (the view is unflipped).
         let size = CanvasAddMenuView.size, room = CanvasAddMenuView.shadowRoom, margin = CanvasAddMenuView.margin

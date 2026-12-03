@@ -96,6 +96,8 @@ final class LosttyStatusItem: NSObject, NSMenuDelegate {
         if !stayAwake.available && !stayAwake.isOn {
             menu.addItem(action("Set Up Phone Access…", #selector(openPhoneAccess)))
         }
+        menu.addItem(OrcaAgentKeepAwake.shared.menuItem())
+        menu.addItem(OrcaBannerMenu.shared.menuItem())
 
         menu.addItem(.separator())
         menu.addItem(disabled("Phones"))
@@ -216,6 +218,7 @@ final class LosttyStatusItem: NSObject, NSMenuDelegate {
             item.state = entry.edition == .current ? .on : .off
             editions.addItem(item)
         }
+        OrcaGuide.addItem(to: editions)
         let item = NSMenuItem(title: "Edition", action: nil, keyEquivalent: "")
         item.submenu = editions
         return item

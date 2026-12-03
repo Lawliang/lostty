@@ -3,6 +3,52 @@ import Testing
 @testable import LosttyRemote
 
 struct NewTerminalTests {
+    let driven = "-c disable_paste_burst=true -c check_for_update_on_startup=false"
+
+    @Test func aPermissionLevelBecomesTheAgentsOwnFlag() {
+        #expect(TerminalAgent.claude.commandLine([], permission: .ask) == "claude --permission-mode default")
+        #expect(TerminalAgent.claude.commandLine([], permission: .edits) == "claude --permission-mode acceptEdits")
+        #expect(TerminalAgent.claude.commandLine([], permission: .auto) == "claude --permission-mode auto")
+        #expect(TerminalAgent.claude.commandLine([], model: "opus", permission: .full)
+            == "claude --dangerously-skip-permissions --model opus")
+        #expect(TerminalAgent.codex.commandLine([], permission: .edits) == "codex \(driven) -a on-request -s workspace-write")
+        #expect(TerminalAgent.codex.commandLine([], permission: .full)
+            == "codex \(driven) --dangerously-bypass-approvals-and-sandbox")
+        // None chosen: the owner's own settings, no flag.
+        #expect(TerminalAgent.claude.commandLine([]) == "claude")
+    }
+
+    @Test func aPermissionIsNeverAddedOverOneTheArgumentsSet() {
+        // Codex's "Skip Approvals and Sandbox" option already says.
+        #expect(TerminalAgent.codex.commandLine(["skipApprovals"], permission: .ask)
+            == "codex \(driven) --dangerously-bypass-approvals-and-sandbox")
+        #expect(TerminalAgent.claude.setsPermission(["--permission-mode=plan"]))
+        #expect(TerminalAgent.codex.setsPermission(["-s", "read-only"]))
+        #expect(!TerminalAgent.claude.setsPermission(["--model", "opus"]))
+    }
+
+    @Test func aPromptFileIsTheAgentsFirstMessage() throws {
+        let request = NewTerminalRequest(
+            folder: "/x", agent: .claude, model: "opus", permission: .auto, promptFile: "/tmp/it's here.txt",
+            id: "0123456789ab")
+        let decoded = try #require(NewTerminalRequest(encoded: request.encoded))
+        #expect(decoded == request)
+        #expect(decoded.startCommand == #"claude --permission-mode auto --model opus "$(cat '/tmp/it'\''s here.txt')""#)
+        #expect(TerminalAgent.codex.commandLine([], promptFile: "/p") == #"codex \#(driven) "$(cat '/p')""#)
+        // The shell reads the file: it says exactly what the file says.
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("prompt-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("it's a \"prompt\".txt")
+        let text = "Fix the \"login\" bug; don't touch $HOME.\nThen `say` done."
+        try text.write(to: file, atomically: true, encoding: .utf8)
+        let line = TerminalAgent.claude.commandLine([], promptFile: file.path)
+        let echoed = try run("printf '%s' " + line.dropFirst("claude ".count), in: "/bin/zsh", home: dir)
+        #expect(echoed.output == text)
+        // Only an absolute path on one line.
+        #expect(NewTerminalRequest(encoded: #"{"id":"0123456789ab","folder":"/x","promptFile":"p.txt"}"#) == nil)
+    }
+
     @Test func aRequestRoundTripsAndNamesItsOptions() throws {
         let request = NewTerminalRequest(
             folder: "/Users/me/projectrepos/lostty", branch: "feature/login", agent: .claude, id: "0123456789ab")
@@ -37,7 +83,7 @@ struct NewTerminalTests {
         #expect(TerminalAgent.claude.command == "claude" && TerminalAgent.codex.command == "codex")
         // Options become their fixed arguments, in the agent's order; others are ignored.
         let codex = NewTerminalRequest(folder: "/x", agent: .codex, agentOptions: ["search", "resume", "rm -rf"], id: "0123456789ab")
-        #expect(NewTerminalRequest(encoded: codex.encoded)?.startCommand == "codex resume --last --search")
+        #expect(NewTerminalRequest(encoded: codex.encoded)?.startCommand == "codex \(driven) resume --last --search")
         // Options it doesn't have are ignored.
         #expect(TerminalAgent.claude.commandLine(["skipPermissions", "continue"]) == "claude")
         #expect(TerminalAgent.claude.commandLine([]) == "claude")
@@ -53,7 +99,7 @@ struct NewTerminalTests {
 
     @Test func aModelGoesAfterTheOptions() {
         let codex = NewTerminalRequest(folder: "/x", agent: .codex, agentOptions: ["resume"], model: "gpt-6-sol", id: "0123456789ab")
-        #expect(NewTerminalRequest(encoded: codex.encoded)?.startCommand == "codex resume --last -m gpt-6-sol")
+        #expect(NewTerminalRequest(encoded: codex.encoded)?.startCommand == "codex \(driven) resume --last -m gpt-6-sol")
         #expect(TerminalAgent.claude.commandLine([], model: "claude-opus-4-8") == "claude --model claude-opus-4-8")
         // Only names it could type plainly.
         #expect(TerminalAgent.claude.commandLine([], model: "opus; rm -rf ~") == "claude")

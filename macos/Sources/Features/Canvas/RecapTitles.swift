@@ -106,10 +106,13 @@ final class RecapTitles {
 
     /// Haiku (or Codex) names the recap's work. Apple's on-device model
     /// answers with chatter and lists, so it makes none.
-    nonisolated static func title(_ recap: String, kind: SummarizerKind) async -> String? {
+    nonisolated static func title(
+        _ recap: String, kind: SummarizerKind, ledger: UsageLedger = OrcaUsage.ledger
+    ) async -> String? {
         switch kind {
         case .claude, .codex:
-            guard case .success(let answer) = await Summarizer.run(kind, prompt: prompt(recap), handle: RunHandle()) else {
+            guard case .success(let answer) = await Summarizer.run(
+                kind, prompt: prompt(recap), handle: RunHandle(), ledger: ledger, source: .recapTitle) else {
                 return nil
             }
             return clean(answer)
@@ -123,6 +126,7 @@ final class RecapTitles {
         Title this terminal tab from the coding-session recap below. Reply with only the title: 2 to 5 words \
         naming the feature or project the session is about. Ignore the "Next" part, and leave out status words \
         like merged, done, installed, fix, recap or pending, sentence case, no quotes or period.
+        \(OrcaModelCalls.dataLine)
 
         \(recap)
         """

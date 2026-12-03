@@ -43,6 +43,9 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     /// The open tickets panels' cards. They share `model` with the terminal
     /// cards, so they stack, block clicks and fit to view alike.
     private(set) var ticketPanels: [UUID: TicketBoardView] = [:]
+    /// An edition's own cards (macos/Sources/Editions): moved, stacked and
+    /// zoned like any card, never saved with the canvas.
+    private(set) var editionItems: [UUID: NSView & CanvasStacked] = [:]
     /// Queued tickets the owner pressed Start on, or sent back: they go in
     /// when their agent is free, auto-start or not. Not saved. Written by
     /// CanvasController+Board alone.
@@ -167,6 +170,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         observe()
         // A window dragged onto the title bar moves onto the canvas.
         CanvasDrop.shared.start()
+        orcaStartBoard()
     }
 
     @available(*, unavailable)
@@ -301,6 +305,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
                 return groupDragged(event) ? nil : event
             default:
                 updateGroupHover(at: event.locationInWindow)
+                orcaTetherHover(at: event.locationInWindow)
                 return event
             }
         }
@@ -425,11 +430,12 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         case .terminal: newCard()
         case .agent: surface.addMenu.openAgents()
         case .zone: startDrawingZone()
+        case .race: showRaceSheet()
         }
     }
 
     /// The canvas's one-letter keys, while nothing has the keyboard: the
-    /// + menu's items' (T, A, Z), M, which opens the tickets panel, and
+    /// + menu's items' (T, A, Z, R), M, which opens the tickets panel, and
     /// D, which brings the dock out or puts it away. True when `key` was
     /// one.
     private func shortcut(_ key: String) -> Bool {
@@ -525,6 +531,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         sidebar.focusedSurfaceID = card.focusedSurface?.id
         for (id, view) in views { view.isFocusedCard = id == card.id }
         for panel in ticketPanels.values { panel.isFocusedCard = false }
+        orcaUpdateTether()
     }
 
     func bringToFront(_ id: UUID) {
@@ -542,7 +549,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     /// The view of card `id`, of either kind.
     func view(_ id: UUID) -> (NSView & CanvasStacked)? {
         if let card = views[id] { return card }
-        return ticketPanels[id]
+        return ticketPanels[id] ?? editionItems[id]
     }
 
     /// The front-most terminal card.
@@ -732,7 +739,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         zonesDidChange()
         if let picked = model.zone(id)?.manager, picked != manager,
            let brief = model.managerBrief(id, panes: membership.panes, sessions: paneSessions()) {
-            zoneStore.appendSay(picked, brief)
+            zoneStore.appendSay(picked, OrcaHarness.managerBrief(brief))
         }
     }
 
@@ -800,6 +807,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         let now = model.paneZones(cards.map { ($0.id, $0.surfaceTree.map(\.id)) })
         let before = membership
         membership = (now, model)
+        CanvasAttention.shared.canvasChanged(now, model: model)
 
         for pane in zoneFiles.keys where now.zones[pane] == nil {
             zoneStore.removeZone(pane)
@@ -884,7 +892,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         let sessions = paneSessions()
         for (pane, zone) in panes.zones {
             guard let file = model.zoneFile(
-                zone, pane: pane, panes: panes, sessions: sessions, claims: featureClaims, tickets: tickets),
+                zone, pane: pane, panes: panes, sessions: sessions, claims: featureClaims, tickets: tickets).map({ model.orcaZoneFile($0, pane: pane, zone: zone) }),
                   zoneFiles[pane] != file else { continue }
             zoneStore.writeZone(pane, file)
             if let old = zoneFiles[pane], old.features != file.features {
@@ -892,6 +900,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             }
             zoneFiles[pane] = file
         }
+        writeOrcaTicketFiles()
     }
 
     private func updateZoneCaptions() {
@@ -1080,12 +1089,29 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         updateZoneCaptions()
     }
 
+    /// An edition's card `view` at `frame`, in front.
+    func addEditionItem(_ view: NSView & CanvasStacked, id: UUID, frame: CGRect) {
+        editionItems[id] = view
+        model.add(id, frame: frame)
+        scrollView.document.addSubview(view)
+        if let placed = model.card(id)?.frame { view.frame = placed }
+        restack()
+    }
+
+    func removeEditionItem(_ id: UUID) {
+        guard let view = editionItems.removeValue(forKey: id) else { return }
+        if (window?.firstResponder as? NSView)?.isDescendant(of: view) ?? false {
+            window?.makeFirstResponder(scrollView.document)
+        }
+        model.remove(id)
+        selection.remove(id)
+        view.removeFromSuperview()
+    }
+
     func setTickets(_ new: [CanvasTicket]) {
         guard new != tickets else { return }
         relistTickets()
-        for note in model.managerNotes(from: tickets, to: new, panes: membership.panes) {
-            tell(note.manager, note.text)
-        }
+        orcaTicketsChanged(from: tickets, to: new)
         tickets = new
         saveSoon()
         writeZoneFiles()

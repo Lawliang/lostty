@@ -1,0 +1,177 @@
+# Lostty Beta · Orca
+
+This edition is Core Lostty plus the best parts of Orca, an open-source app
+that runs coding agents side by side, adapted to Lostty's canvas.
+
+Go back to Core any time: menu bar → Edition → Core. Your terminals keep
+running, and Core's canvas, zones and tickets are untouched; this edition
+keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
+
+## What it adds
+
+### Seeing what needs you
+
+- **A dot on every card.** Each card shows a small status dot at the right
+  end of its title bar that stays readable when you zoom out, and zone labels count their agents: "1 needs
+  permission · 2 need you · 3 working". A project label counts its features.
+- **It says why it waits.** When a terminal stops for you, it says "Needs
+  your OK" (Claude asks to run something), "Has a question", "Failed" (an
+  error ended its turn) or "Ready for response".
+- **Jump in order.** Jump goes to permission requests first, then failures,
+  then the longest wait, and its button shows how many. The command palette
+  shows each card's state and zone.
+- **A quiet light dims.** If a terminal's light keeps running with no news
+  for 30 minutes, it dims and says "no update in 34m". It is never shown as
+  done just because it went quiet.
+- **Fewer, clearer pings.** Notices say "needs permission", "finished" or
+  "failed". You get none for a stop you caused, and ticket agents ping only
+  for review or blocked.
+- **Banners when you're away.** When Lostty isn't the front app, a macOS
+  banner tells you, and clicking it opens the card. Choose Off, Needs You
+  Only (the default) or All in the menu bar menu.
+- **Nothing is lost while Lostty is closed.** What Claude does while Lostty
+  is quit or restarting is kept with the terminal, and Lostty picks it up
+  when it opens again.
+- **Only real Claude sessions light a terminal.** Claude background jobs, and
+  Cursor, Grok or Devin borrowing Claude's settings, no longer do. Codex
+  terminals show what Codex is doing, and stop their light at once when you
+  press Esc.
+
+### Tickets and managers
+
+- **Agents hear what happened.** When a ticket goes to review or gets
+  blocked, Lostty types a one-line note into the manager's terminal once
+  it's free, and the manager reads the details with `lostty +ticket show`.
+  If an agent reports a ticket wrong, Lostty tells it why.
+- **Tickets go in carefully.** Lostty checks the text before pressing
+  Return, makes sure the agent started, and puts the ticket back in line if
+  not. Every ticket reminds agents to report honestly, not start other work,
+  and ask you in the terminal.
+- **Stopped without a word.** If a ticket's agent finishes without saying
+  the ticket is ready or blocked, the ticket gets an orange "Stopped" chip
+  and the card counts as needing you. Its manager is told and you get a
+  notice. Lostty never types into the agent for you.
+- **One ticket after another.** A manager can add a ticket that waits for
+  another one: `lostty +ticket add Login "Logout button" --after TB-6`. The
+  ticket shows "after TB-6" and starts only once TB-6 is done.
+- **Repeating tickets.** Give a ticket a Repeat (hourly, daily, weekdays or
+  weekly) in its inspector and a fresh copy joins its feature's board on
+  schedule. An optional check command can skip a run. If your Mac was
+  asleep, only the latest missed run happens, and only within 12 hours.
+  Turn this off in the board's settings.
+- **See the crew.** Point at a manager's card, or a card working one of its
+  tickets, and thin lines link them, colored by the ticket's state.
+
+### Starting and racing agents
+
+- **Race agents.** + → Race… sends one prompt to 2 to 5 agents. Each works
+  on its own copy of the latest code, side by side in a new zone. Each card
+  shows how many lines it added and removed. Right-click the best one and
+  choose Keep This One; Lostty asks before throwing the others away.
+- **New worktrees are ready at once.** A new worktree gets the build files
+  it needs right away and starts from the latest main. A repo can add a
+  `.lostty/setup` script; each new card runs it before the agent starts,
+  where you can see it.
+- **Agents can open agents.** An agent can open another agent's card beside
+  its own, with a first message. Cards opened that way can't open more, so
+  it never snowballs.
+- **Royal and peasant cards.** A card you opened (⌘T, ⌘N, a new card)
+  wears a little gold crown on its top-left corner: it's royal. A card
+  another terminal opened (or a race) wears crossed tools: it's a peasant,
+  and can't open more. Hover the badge to read which.
+- **Continue keeps settings.** Continue brings agents back with the same
+  model and permissions they started with. Codex started by Lostty doesn't
+  stall on update or paste prompts.
+- **Quit and Keep Terminals.** Quits Lostty but leaves your agents running;
+  the next launch puts every card back. A menu setting makes ⌘Q do this too.
+- **Discard.** Deletes a worktree you don't want, after asking first.
+
+### Reviewing what agents did
+
+- **Review changes.** Right-click a card's title bar and choose Review
+  Changes. A card opens beside it with everything that agent changed. Click
+  + on any line to leave a note, then drag the notes chip onto any agent's
+  card to send them, or onto empty canvas to start a new Claude with them.
+  Notes stay until an agent has them.
+- **See what agents make.** An agent can show you a chart or page in a card
+  beside it (`lostty +visual <file>`). The page can't reach the internet.
+- **Past sessions.** Right-click a zone to see its folder's earlier Claude
+  conversations and resume one.
+- **Resolve conflicts.** When a merge or rebase stops on conflicts, the
+  Branches panel says so, and one button asks that worktree's Claude to
+  finish it carefully, never throwing work away.
+
+### Behind the scenes
+
+- **Safer background helpers.** Lostty's own little Claude jobs (branch
+  summaries, notes, tab titles) ignore every hook, treat what they read as
+  data, and a huge file can no longer crowd the rest out of a branch summary.
+- **Honest usage split.** The usage line shows what Lostty's own share went
+  to: notes, tab titles, branch summaries.
+- **Skills update themselves, gently.** If you never changed a Lostty skill,
+  it updates quietly. If you did, Lostty leaves it and tells you in Claude
+  Integration. Anything it must remove is saved first.
+- **Stay awake while agents work.** One menu item keeps the Mac from
+  sleeping only while an agent is busy.
+
+### On the phone
+
+- **Needs You or Done.** A terminal waiting on you now says why: "Needs your
+  OK", "Has a question", "Failed", or "Done" (it finished and waits for your
+  next message). The pills at the top split into Needs You and Done,
+  terminals that need you list first, and the 🔔 inbox can show only one
+  kind.
+- **Quick reply.** Under a waiting terminal there's a reply box. Type and
+  send without opening the terminal. Your Mac checks the terminal first, so
+  a reply never lands in a permission prompt, a question menu, or a plain
+  shell whose Claude has quit. If your Mac can't be reached, the reply isn't
+  sent and stays in the box; nothing is sent later behind your back.
+- **Yes and No.** When Claude asks permission, the row shows Yes and No once
+  the phone has read the prompt on screen. No buttons if it can't find it.
+- **Choose how freely a new agent acts.** When you start a terminal from the
+  phone, you pick how much the new agent may do on its own, or leave your
+  usual settings.
+- **Saved prompts.** "continue", "run the tests" and "/compact" to start.
+  The speech bubble on the terminal's key row types one (you press Send),
+  and the reply box offers them too. Change the list in Settings → Saved
+  Prompts.
+- **Connection log.** Settings → Connection Log shows the last 50 times the
+  phone reached your Mac or couldn't, and why, with a Test Connection
+  button.
+- **Push (almost).** Your Mac can push a banner to the phone when a terminal
+  needs you or finishes, with no server in between. It pushes only when
+  you've been away from the Mac for 2 minutes (you can change that), never
+  for a terminal you have open on the phone, at most once a minute per
+  terminal, and a note you read anywhere takes its banner away. Tapping the
+  banner opens that terminal. It needs three things only you can make in
+  your Apple developer account: an APNs key, your Team ID, and an App ID for
+  the phone app with push turned on. Phone Access → Push to iPhone on the
+  Mac lists them, with where to get each.
+
+### Gemini (from Core)
+
+- Gemini terminals (the Antigravity CLI, `agy`) show when Gemini works, its
+  steps and when it's done, and get the zone's brief. New Gemini terminals
+  start on Neon. Resume keeps Gemini's model and permission flags, and the
+  new-terminal permission levels map to Gemini's modes.
+- Codex now also gets the zone's brief and the handoff's notes after a tool
+  step.
+
+## What it installs
+
+- **Hooks.** Claude's PermissionRequest (it prints nothing, so it never
+  answers for you), StopFailure and PostCompact; Codex's SessionStart,
+  PreToolUse and Interrupt. Connect again once from the "isn't connected"
+  bubble, and Codex asks you to trust its new hooks once.
+- **Skills.** The two Lostty skills (open-terminal and close-check) with
+  clearer descriptions; open-terminal now uses `lostty +open-terminal`.
+- **Commands for agents.** `lostty +ticket show <key>`,
+  `lostty +ticket add … --after <key>`, `lostty +open-terminal`,
+  `lostty +visual <file>`.
+
+## Not checked on screen yet
+
+Everything here is covered by tests, but the edition was built overnight
+without launching the app. The first time you use it, look at: the card dot
+and zone counts, the Race sheet, the diff card's drag, the crew lines, and
+the Repeat row.

@@ -56,6 +56,7 @@ final class ClaudeWorkingLineWatch {
         reading = false
         guard let showing else { return }
         let runtime = ClaudeRuntime.shared
+        for (id, shows) in showing where shows { runtime.confirmWorking(id) }
         for id in check.check(racing: Self.racing(runtime.phases), showing: showing, now: Date()) {
             runtime.workingLineGone(id)
         }

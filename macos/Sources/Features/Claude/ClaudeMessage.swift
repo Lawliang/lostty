@@ -45,6 +45,29 @@ enum ClaudeMessage {
         return target
     }
 
+    /// Why an `idle`'s agent waits (`"wait":"question"`); nil for anything
+    /// else, or an `idle` from hooks that don't say.
+    static func wait(_ value: String) -> PaneWait? {
+        guard let object = object(value), object["state"] as? String == "idle",
+              let raw = object["wait"] as? String else { return nil }
+        return PaneWait(rawValue: raw)
+    }
+
+    /// The call an `idle` asks the owner about: `"action":"Asking: Red or blue?"`.
+    static func waitAction(_ value: String) -> String? {
+        guard let object = object(value), object["state"] as? String == "idle",
+              let action = object["action"] as? String, !action.isEmpty else { return nil }
+        return action
+    }
+
+    /// The agent a SendMessage goes to, when the hook let it through:
+    /// `{"v":1,"state":"tool","action":"SendMessage","sent":"name"}`.
+    static func sent(_ value: String) -> String? {
+        guard let object = object(value), object["state"] as? String == "tool",
+              let target = object["sent"] as? String, !target.isEmpty else { return nil }
+        return target
+    }
+
     /// A SendMessage the hook held for a sleeping agent:
     /// `{"v":1,"state":"tool",…,"wake":{"pane":"…","from":"…","message":"…"}}`.
     /// The message is missing when it was too long to carry.
@@ -54,12 +77,6 @@ enum ClaudeMessage {
               let pane = (wake["pane"] as? String).flatMap(UUID.init(uuidString:)) else { return nil }
         let message = (wake["message"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         return SleepWake(pane: pane, from: wake["from"] as? String, message: message)
-    }
-
-    /// An `idle` that is Claude asking permission (`"permission":true`) to
-    /// run the last action, rather than finishing its turn.
-    static func isPermission(_ value: String) -> Bool {
-        object(value)?["permission"] as? Bool == true
     }
 
     /// A Stop's `"pending"`: whether work comes back to the session later
@@ -78,13 +95,13 @@ enum ClaudeMessage {
         return path
     }
 
-    /// Which agent sent this. Codex's and Gemini's hooks say so (`kind`).
-    /// Otherwise, as from hooks installed before they did: only Claude's
-    /// send `tool`, `agents` and `resumed`, and an `idle` names its
-    /// transcript, which lives under the agent's own folder. Nil when it
-    /// can't tell (such a `busy` comes from either).
+    /// Which agent sent this: the hook's `"from"`; for hooks from before
+    /// it, only Claude's send `tool`, `agents` and `resumed`, and an `idle`
+    /// names its transcript, which lives under the agent's own folder. Nil
+    /// when it can't tell (an old `busy` comes from either).
     static func agentKind(_ value: String) -> HookAgent? {
         guard let object = object(value), let state = object["state"] as? String else { return nil }
+        if let from = object["from"] as? String { return HookAgent(rawValue: from) }
         if let kind = (object["kind"] as? String).flatMap(HookAgent.init(rawValue:)) { return kind }
         switch state {
         case "tool", "agents", "resumed":

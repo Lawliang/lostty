@@ -8,8 +8,9 @@ import Foundation
 /// every commit on its branch is in the repo's main branch. Each check runs
 /// fresh. Blocking: call it off the main thread.
 enum WorktreeCleanup {
-    /// Set on worktrees Lostty makes, phone ones included. `+ticket working`
-    /// renames only those that also have `lostty-base` (placeholders).
+    /// Set on worktrees Lostty makes, phone ones included. `lostty-base` is
+    /// the commit each started from; `+ticket working` renames those that
+    /// have it unless their name was asked for (`WorktreeMaker.keepNameKey`).
     static let madeKey = "lostty-made"
     static let baseKey = "lostty-base"
 
@@ -133,7 +134,13 @@ extension LosttyNotifications {
         post(LosttyNotification(
             kind: .keptWorktree(branch: branch),
             title: "Kept \(branch) in \(repo)",
-            detail: "Its worktree stays: \(reason)."))
+            detail: "Its worktree stays: \(reason).",
+            // Orca: or goes, if you say so.
+            actionTitle: "Discard…",
+            action: {
+                guard let target = WorktreeDiscard.target(for: folder) else { return }
+                WorktreeDiscard.confirmAndDiscard(target, closesCard: false)
+            }))
     }
 }
 #endif

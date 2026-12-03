@@ -111,9 +111,10 @@ GitHub team workflow. In this repo these rules win over them:
 - **Worktrees** go in `.claude/worktrees/<name>`, branched from the branch
   the user names (usually `main`). Never switch
   the main checkout's branch, and never `git reset --hard` a branch that
-  another worktree has checked out. A fresh worktree needs
-  `macos/GhosttyKit.xcframework` and `zig-out` copied from the main
-  checkout before the Mac app builds.
+  another worktree has checked out. A worktree Lostty makes gets
+  `macos/GhosttyKit.xcframework` and `zig-out` from `.worktreeinclude`;
+  one made with `git worktree add` needs them copied (`cp -c -R`) from
+  the main checkout before the Mac app builds.
 - **Builds and tests** in your own worktree are fine: run them to prove
   your work. Before a step other terminals share (`macos/install.sh`,
   Restart to Update, merging into `main` or `UI-improvements`), follow

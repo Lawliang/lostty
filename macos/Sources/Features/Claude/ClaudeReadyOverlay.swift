@@ -2,7 +2,8 @@
 import SwiftUI
 
 /// "Ready for response": shown over a pane whose Claude finished (or asks
-/// for permission) while you were elsewhere. The pane dims and blurs, and a
+/// for permission) while you were elsewhere, worded for why it waits
+/// ("Needs your OK", "Has a question", "Failed"). The pane dims and blurs, and a
 /// single terminal line floats in the middle at the terminal's own text
 /// size: a prompt in the skin's accent, the words typed out, and a
 /// blinking block cursor (see `ReadyAnimation`). Clicks pass through, so clicking the pane focuses it, which
@@ -23,8 +24,10 @@ struct ClaudeReadyOverlay: View {
     var body: some View {
         if claude.awaiting {
             ReadyLine(
+                text: (claude.wait ?? .finished).readyText,
                 fontSize: Self.fontSize(cellHeight: cellSize.height),
                 accent: Self.accent(for: skins.effectiveSkin(surfaceID)))
+                .id(claude.wait)
                 .allowsHitTesting(false)
         }
     }
@@ -54,10 +57,12 @@ enum ReadyAnimation {
     static let blinkHalfPeriod: Double = 0.53
 
     static var typingStart: Double { overlayFade + promptFade + promptHold }
-    static var typingEnd: Double { typingStart + perCharacter * Double(text.count) }
+    static var typingEnd: Double { typingEnd(text) }
+    static func typingEnd(_ text: String) -> Double { typingStart + perCharacter * Double(text.count) }
 
     /// The finished line, shown once the entrance is over.
-    static var settledFrame: Frame { frame(at: typingEnd + 1, reduceMotion: false) }
+    static var settledFrame: Frame { settledFrame(text) }
+    static func settledFrame(_ text: String) -> Frame { frame(at: typingEnd(text) + 1, reduceMotion: false, text: text) }
 
     struct Frame: Equatable {
         /// Opacity of the dark overlay, 0...1.
@@ -70,7 +75,7 @@ enum ReadyAnimation {
         var typing: Bool
     }
 
-    static func frame(at t: Double, reduceMotion: Bool) -> Frame {
+    static func frame(at t: Double, reduceMotion: Bool, text: String = text) -> Frame {
         guard !reduceMotion else { return Frame(overlay: 1, prompt: 1, typed: text.count, typing: false) }
         func ramp(_ x: Double) -> Double { min(1, max(0, x)) }
         let overlay = ramp(t / overlayFade)
@@ -79,13 +84,14 @@ enum ReadyAnimation {
         return Frame(overlay: overlay, prompt: prompt, typed: typed, typing: typed > 0 && typed < text.count)
     }
 
-    static func cursorOn(at t: Double, reduceMotion: Bool) -> Bool {
-        if reduceMotion || frame(at: t, reduceMotion: false).typing { return true }
+    static func cursorOn(at t: Double, reduceMotion: Bool, text: String = text) -> Bool {
+        if reduceMotion || frame(at: t, reduceMotion: false, text: text).typing { return true }
         return Int((t / blinkHalfPeriod).rounded(.down)) % 2 == 0
     }
 }
 
 private struct ReadyLine: View {
+    let text: String
     let fontSize: CGFloat
     let accent: Color
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -98,8 +104,10 @@ private struct ReadyLine: View {
     var body: some View {
         TimelineView(.animation(paused: settled)) { timeline in
             let t = timeline.date.timeIntervalSince(start)
-            let frame = settled ? ReadyAnimation.settledFrame : ReadyAnimation.frame(at: t, reduceMotion: reduceMotion)
-            let cursor = settled ? (reduceMotion || blinkOn) : ReadyAnimation.cursorOn(at: t, reduceMotion: reduceMotion)
+            let frame = settled ? ReadyAnimation.settledFrame(text)
+                : ReadyAnimation.frame(at: t, reduceMotion: reduceMotion, text: text)
+            let cursor = settled ? (reduceMotion || blinkOn)
+                : ReadyAnimation.cursorOn(at: t, reduceMotion: reduceMotion, text: text)
             ZStack {
                 // Dimmed, softly blurred pane.
                 ZStack {
@@ -110,10 +118,10 @@ private struct ReadyLine: View {
 
                 // The finished line reserves its space, so typing never shifts it.
                 ZStack(alignment: .leading) {
-                    Text("❯ \(ReadyAnimation.text)█").opacity(0)
+                    Text("❯ \(text)█").opacity(0)
                     HStack(spacing: 0) {
                         Text("❯ ").foregroundStyle(accent)
-                        Text(String(ReadyAnimation.text.prefix(frame.typed)))
+                        Text(String(text.prefix(frame.typed)))
                             .foregroundStyle(Color.white.opacity(0.92))
                         Text("█").foregroundStyle(Color.white.opacity(cursor ? 0.85 : 0))
                     }
@@ -126,7 +134,7 @@ private struct ReadyLine: View {
         }
         .task {
             if !reduceMotion {
-                try? await Task.sleep(for: .seconds(ReadyAnimation.typingEnd))
+                try? await Task.sleep(for: .seconds(ReadyAnimation.typingEnd(text)))
             }
             settled = true
             guard !reduceMotion else { return }

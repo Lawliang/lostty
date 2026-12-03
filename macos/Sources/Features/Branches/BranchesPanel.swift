@@ -142,6 +142,7 @@ private struct BranchRowView: View {
                 .truncationMode(.middle)
             if row.isBase { tag("base", LosttyTheme.textSecondary) }
             if row.isRebasing { tag("rebasing", LosttyTheme.warning) }
+            if row.paused?.pause.conflicts.isEmpty == false { tag("conflicts", LosttyTheme.danger) }
             Spacer(minLength: 4)
             if !row.isBase, let text = BranchesFormat.aheadBehind(row.branch.vsBase ?? model.details[row.id]?.vsBase) {
                 Text(text).font(.system(size: 11)).foregroundStyle(LosttyTheme.textSecondary)
@@ -174,6 +175,7 @@ private struct BranchRowView: View {
                     fact("\(BranchesFormat.count(dirty, "uncommitted change"))")
                 }
             }
+            if let paused = row.paused { OrcaResolveConflicts(paused: paused, sessions: row.sessions) }
             if !row.sessions.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(row.sessions) { SessionLine(session: $0) }

@@ -189,7 +189,7 @@ class TransparentTitlebarTerminalWindow: TerminalWindow {
             row.translatesAutoresizingMaskIntoConstraints = false
             titlebar.addSubview(row)
             NSLayoutConstraint.activate([
-                row.leadingAnchor.constraint(equalTo: titlebar.leadingAnchor, constant: CardHeaderContent.titleInset),
+                row.leadingAnchor.constraint(equalTo: titlebar.leadingAnchor, constant: CardWindowButtons.inset + CardWindowButtons.width + 8),
                 row.centerYAnchor.constraint(equalTo: titlebar.centerYAnchor),
                 // Clear of the project pill.
                 row.trailingAnchor.constraint(lessThanOrEqualTo: titlebar.trailingAnchor, constant: -220),

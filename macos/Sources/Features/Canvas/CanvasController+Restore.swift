@@ -40,7 +40,13 @@ extension CanvasController {
             canvas.addCard(tree: card.tree, frame: card.frame, focused: focused)
         }
         canvas.restoreTickets(state.saved)
-        if !otherLosttyRunning { canvas.zoneStore.sweep(keeping: Set(canvas.cards.flatMap { $0.surfaceTree.map(\.id) })) }
+        canvas.orcaRestoreItems()
+        if !otherLosttyRunning {
+            let live = Set(canvas.cards.flatMap { $0.surfaceTree.map(\.id) })
+            canvas.zoneStore.sweep(keeping: live)
+            OrcaNews.shared.sweep(keeping: live)
+            OrcaTicketFiles.shared.sweep(keeping: live)
+        }
         canvas.pendingView = (state.saved.center, state.saved.zoom)
         // The front card was the focused one: it takes keyboard focus when
         // the canvas is next key, not now (that would pull it forward).

@@ -139,10 +139,9 @@ extension CanvasController {
     }
 
     /// `text` for pane `pane`, typed in as "Lostty: <text>" once its
-    /// Claude is free.
+    /// Claude is free, with the edition's other news.
     func tell(_ pane: UUID, _ text: String) {
-        agentInbox[pane, default: []].append(text)
-        deliverSoon()
+        orcaTell(pane, "Lostty: \(text)")
     }
 
     /// Types each pane's waiting lines into it, where its Claude is off

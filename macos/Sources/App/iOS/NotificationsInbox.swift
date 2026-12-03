@@ -12,6 +12,13 @@ struct NotificationsInbox: View {
     @EnvironmentObject private var store: MobileStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    /// Needs You or Done picked above the notes; nil shows them all.
+    @State private var attention: Attention?
+
+    private var notes: [LosttyNote] {
+        guard let attention else { return store.shownNotes }
+        return store.shownNotes.filter { $0.waitReason?.attention == attention }
+    }
 
     var body: some View {
         NavigationStack {
@@ -22,8 +29,17 @@ struct NotificationsInbox: View {
                         description: Text("Terminals waiting on you and new builds show up here."))
                 } else {
                     List {
-                        section("New", store.shownNotes.filter { !$0.read })
-                        section("Earlier", store.shownNotes.filter(\.read))
+                        if store.shownNotes.contains(where: { $0.kind == .waiting }) {
+                            Picker("Show", selection: $attention) {
+                                Text("All").tag(Attention?.none)
+                                ForEach(Attention.allCases, id: \.self) { Text($0.title).tag(Attention?.some($0)) }
+                            }
+                            .pickerStyle(.segmented)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                        }
+                        section("New", notes.filter { !$0.read })
+                        section("Earlier", notes.filter(\.read))
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
@@ -127,7 +143,7 @@ struct NoteRow: View {
         let colors = RowColors(skin: skin)
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: note.kind == .waiting ? "hand.raised" : "arrow.down.app")
+            Image(systemName: symbol)
                 .font(.body.weight(.semibold))
                 .foregroundStyle(colors.prompt)
                 .frame(width: 22)
@@ -139,6 +155,11 @@ struct NoteRow: View {
                         .foregroundStyle(colors.primary)
                         .lineLimit(1)
                     Spacer(minLength: 8)
+                    if let attention = note.waitReason?.attention {
+                        Text(attention.title)
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(colors.prompt)
+                    }
                     if ended {
                         Text("Ended")
                             .font(LosttyFont.detail.weight(.semibold))
@@ -177,6 +198,14 @@ struct NoteRow: View {
         .contentShape(shape)
         .accessibilityElement(children: .combine)
         .accessibilityValue(ended ? "Ended" : note.read ? "" : "Unread")
+    }
+
+    private var symbol: String {
+        switch note.waitReason?.attention {
+        case .needsYou: "hand.raised"
+        case .done: "checkmark.circle"
+        case nil: "arrow.down.app"
+        }
     }
 }
 

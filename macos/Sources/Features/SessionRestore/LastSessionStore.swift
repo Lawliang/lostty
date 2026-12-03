@@ -78,6 +78,7 @@ final class LastSessionStore {
         guard var conversation = conversations[pane], conversation.agent == HookAgent.claude.rawValue else { return }
         conversation.model = model
         conversations[pane] = conversation
+        ResumeFlags.shared.note(pane: pane, conversation: conversation)
         noteChange()
     }
 

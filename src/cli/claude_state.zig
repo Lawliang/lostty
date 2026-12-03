@@ -9,6 +9,7 @@ const speak = @import("claude/speak.zig");
 const zone = @import("claude/zone.zig");
 const peers = @import("peers.zig");
 const wire = @import("guard/wire.zig");
+const orca = @import("editions/orca/state.zig");
 
 pub const Options = struct {
     pub fn deinit(self: Options) void {
@@ -27,8 +28,9 @@ pub const Options = struct {
 /// `idle`, `exit`, `agents` or `resumed`. For `idle` and `resumed` it reads
 /// the hook input on stdin, which can turn a Stop into `agents` (subagents
 /// or background shells still working) or mean nothing should be sent
-/// (protocol.refine), and marks Claude asking permission. An `idle` also names the conversation
-/// file, for the Mac's turn observer. `tool` (PreToolUse) sends what the tool
+/// (protocol.refine). An `idle` says why the agent waits (permission,
+/// question, failed, finished; editions/orca/state.zig) and names the
+/// conversation file, for the Mac's turn observer. `tool` (PreToolUse) sends what the tool
 /// call is about to do, for Lostty Mobile's session list, and denies a
 /// SendMessage to an agent outside the pane's zone, or to one asleep,
 /// which Lostty wakes to pass the message on. `subagent`
@@ -54,9 +56,13 @@ pub fn run(gpa: Allocator) !u8 {
     for (argv) |arg| args.append(alloc, arg) catch return 0;
     var state = protocol.stateFromArgs(args.items) orelse return 0;
     const pane = std.posix.getenv(protocol.surface_env) orelse return 0;
+    if (orca.isForeignRun(std.posix.getenv)) return 0;
     const kind = protocol.kindFromArgs(args.items);
-    var detail: protocol.Detail = .{ .kind = kind };
+    const raw = rawInput(alloc);
+    const input = agent_out.normalize(alloc, kind, raw) catch return 0;
+    var detail: protocol.Detail = .{ .from = orca.agentFrom(args.items, input), .kind = kind };
     const tmux = std.posix.getenv("TMUX") != null;
+    const marker = waitMarker(alloc, pane);
     // A subagent or background task finishing is said first, then whatever
     // its stop or prompt means.
     var stopped: ?[]u8 = null;
@@ -65,8 +71,7 @@ pub fn run(gpa: Allocator) !u8 {
         // zone's note comes with the zone's other agents as they are now,
         // and a conversation not yet told how to claim a feature is told.
         .busy => {
-            const raw = rawInput(alloc);
-            const input = agent_out.normalize(alloc, kind, raw) catch return 0;
+            unmark(marker);
             // agy runs this before each model call: after the turn's
             // first, it only takes the handoff's directive.
             if (kind == .agy and !agent_out.turnStart(raw)) {
@@ -83,20 +88,27 @@ pub fn run(gpa: Allocator) !u8 {
             };
         },
         // After a tool call: speak the handoff's directive (Claude's own
-        // calls, not a subagent's), and name a background shell it started.
+        // calls, not a subagent's), say Claude works again when the call
+        // was one it waited on you for, and name a background shell it
+        // started.
         .done => {
-            const input = hookInput(alloc, kind);
             if (speak.isSubagent(input)) return 0;
             speakTexts(alloc, kind, "PostToolUse", &.{ take(alloc, pane, .say), zoneAgents(alloc, pane, input) });
-            const shell = protocol.backgroundShell(alloc, input) orelse return 0;
-            return say(alloc, protocol.encodeSequence(alloc, .shell, .{ .shell = shell }, tmux) catch null);
+            var out: ?[]const u8 = null;
+            if (marker != null and orca.unmark(marker.?)) {
+                const working = orca.action(alloc, input) orelse "Working";
+                out = protocol.encodeSequence(alloc, .tool, .{ .action = working, .from = detail.from }, tmux) catch null;
+                record(alloc, .busy, null, detail.from.?);
+            }
+            const shell = protocol.backgroundShell(alloc, input) orelse return say(alloc, out);
+            const seq = protocol.encodeSequence(alloc, .shell, .{ .shell = shell }, tmux) catch return say(alloc, out);
+            return say(alloc, if (out) |first| std.mem.concat(alloc, u8, &.{ first, seq }) catch seq else seq);
         },
         // A session starting without the zone's brief gets it. After
         // /clear the fresh window also gets the handoff, and says so, or
         // says it was cleared with none (the Mac disarms the pane). Any
         // other start says `start`: a sleeping pane's resume woke it.
         .start => {
-            const input = hookInput(alloc, kind);
             const source = speak.sessionSource(input) orelse return 0;
             detail.model = otherModel(kind, input);
             const cleared = std.mem.eql(u8, source, "clear");
@@ -104,40 +116,101 @@ pub fn run(gpa: Allocator) !u8 {
                 const handoff = if (cleared) take(alloc, pane, .start) else null;
                 const brief = zoneBrief(alloc, pane, input);
                 const note: ?[]const u8 = if (brief != null and kind != .claude) zone.no_messaging else null;
-                speakTexts(alloc, kind, "SessionStart", &.{ handoff, brief, note });
+                speakTexts(alloc, kind, "SessionStart", &.{ handoff, brief, note, zone.in_lostty });
                 if (cleared) state = if (handoff != null) .fresh else .cleared;
             }
         },
         // A subagent starting, for the pane's list (Claude's own internal
         // agents aren't listed).
-        .subagent => detail.agent = protocol.subagent(alloc, hookInput(alloc, kind)) orelse return 0,
+        .subagent => detail.agent = protocol.subagent(alloc, input) orelse return 0,
         .idle, .resumed => {
-            const raw = rawInput(alloc);
             // An agy stop with background work still going isn't done yet.
             if (kind == .agy and !agent_out.fullyIdle(raw)) return 0;
-            const input = agent_out.normalize(alloc, kind, raw) catch return 0;
             detail.model = otherModel(kind, input);
             if (state == .resumed) if (protocol.subagent(alloc, input)) |agent| {
                 stopped = protocol.encodeSequence(alloc, .subagent_done, .{ .agent = agent }, tmux) catch null;
             };
+            if (state == .idle) if (orca.notificationWait(input)) |wait| {
+                // The dialog Claude already said it waits on.
+                if (marker != null and orca.isMarked(marker.?)) return say(alloc, stopped);
+                detail.wait = wait;
+            };
             state = protocol.refine(state, input) orelse return say(alloc, stopped);
-            detail.permission = state == .idle and protocol.isPermissionPrompt(input);
             if (state == .idle) detail.transcript = protocol.transcriptPath(input);
             detail.pending = protocol.pendingWork(input);
         },
-        .tool => {
-            const input = hookInput(alloc, kind);
+        .tool => tool: {
+            if (input == .null) return 0;
+            if (orca.fromSubagent(input)) {
+                // Claude still waits on you while a subagent works on.
+                if (marker != null and orca.isMarked(marker.?)) return 0;
+            } else if (orca.asksQuestion(input)) {
+                if (marker) |m| orca.mark(m, .question);
+                state = .idle;
+                detail.wait = .question;
+                detail.action = orca.action(alloc, input);
+                break :tool;
+            } else unmark(marker);
             detail.action = protocol.action(alloc, input) orelse return 0;
             // Only Claude has SendMessage, and an agy tool hook that
             // prints anything but a decision fails the call.
             if (kind == .claude) holdMessage(alloc, pane, input, &detail);
         },
+        .permission => {
+            const wait = orca.permissionWait(input) orelse return 0;
+            if (marker) |m| orca.mark(m, wait);
+            state = .idle;
+            detail.wait = wait;
+            detail.action = orca.action(alloc, input);
+        },
+        .failed => {
+            state = .idle;
+            detail.wait = .failed;
+            detail.transcript = protocol.transcriptPath(input);
+        },
+        .compacted => {
+            if (!orca.isManualCompact(input)) return 0;
+            state = .idle;
+        },
+        .interrupt => state = .idle,
         else => {},
     }
+    if (state == .idle) {
+        detail.wait = detail.wait orelse .finished;
+        if (detail.wait == .finished or detail.wait == .failed) unmark(marker);
+    }
+    if (state == .exit) unmark(marker);
 
     const seq = protocol.encodeSequence(alloc, state, detail, tmux) catch return say(alloc, stopped);
     const both = if (stopped) |first| std.mem.concat(alloc, u8, &.{ first, seq }) catch seq else seq;
-    return say(alloc, both);
+    _ = say(alloc, both);
+    record(alloc, state, detail.wait, detail.from.?);
+    return 0;
+}
+
+fn waitMarker(alloc: Allocator, pane: []const u8) ?[]const u8 {
+    const home = std.posix.getenv("HOME") orelse return null;
+    return orca.markerPath(alloc, home, pane);
+}
+
+fn unmark(marker: ?[]const u8) void {
+    if (marker) |m| _ = orca.unmark(m);
+}
+
+/// Keeps the pane's last state in its tmux pane option, which the tmux
+/// server holds while Lostty is down; the app reads it at launch. The
+/// bare wait reason goes beside it for the phone.
+fn record(alloc: Allocator, state: protocol.State, wait: ?orca.Wait, from: orca.Agent) void {
+    if (std.posix.getenv("TMUX") == null) return;
+    const tmux_pane = std.posix.getenv("TMUX_PANE") orelse return;
+    const json = orca.hookRecord(alloc, state, wait, from, std.time.timestamp()) orelse return;
+    _ = std.process.Child.run(.{
+        .allocator = alloc,
+        .argv = &.{
+            "tmux",       "set-option", "-p", "-t",      tmux_pane,        orca.tmux_option,           json, ";",
+            "set-option", "-p",         "-t", tmux_pane, orca.wait_option, orca.waitWord(state, wait),
+        },
+    }) catch {};
 }
 
 /// Codex's or Gemini's model, which the hook names; Claude's comes with
@@ -244,7 +317,8 @@ fn othersLine(alloc: Allocator, pane: []const u8, input: std.json.Value) ?[]cons
 /// the pane's zone names the target in `detail.denied`, for the app's
 /// notice; the owner's Allow Once for that target lets one through. One
 /// to a sleeping agent names it in `detail.wake`, with the message when it
-/// fits, for the app to wake it and pass the message on.
+/// fits, for the app to wake it and pass the message on. One that goes
+/// names its target in `detail.sent`, for the canvas's trail.
 fn holdMessage(alloc: Allocator, pane: []const u8, input: std.json.Value, detail: *protocol.Detail) void {
     const to = zone.sendTarget(input) orelse return;
     const running = agents(alloc);
@@ -257,7 +331,10 @@ fn holdMessage(alloc: Allocator, pane: []const u8, input: std.json.Value, detail
             return;
         }
     };
-    const asleep = sleep.find(to, sleepers, running) orelse return;
+    const asleep = sleep.find(to, sleepers, running) orelse {
+        if (to.len <= protocol.denied_max) detail.sent = to;
+        return;
+    };
     detail.wake = .{
         .pane = asleep.pane,
         .from = sleep.sender(running, zone.sessionId(input)),
@@ -328,11 +405,6 @@ fn sessionsDir(alloc: Allocator) ?[]const u8 {
         return std.fs.path.join(alloc, &.{ config, "sessions" }) catch null;
     const home = std.posix.getenv("HOME") orelse return null;
     return std.fs.path.join(alloc, &.{ home, ".claude", "sessions" }) catch null;
-}
-
-/// The hook's input, in Claude Code's shape whichever agent sent it.
-fn hookInput(alloc: Allocator, kind: protocol.Kind) std.json.Value {
-    return agent_out.normalize(alloc, kind, rawInput(alloc)) catch .null;
 }
 
 /// The hook input Claude Code writes to stdin, read and parsed once. With
@@ -436,6 +508,7 @@ test "claude state: the kernel names the parent and terminal ps names" {
 test {
     _ = @import("claude/agent_out.zig");
     _ = @import("claude/protocol.zig");
+    _ = @import("editions/orca/state.zig");
     _ = @import("claude/sleep.zig");
     _ = @import("claude/speak.zig");
     _ = @import("claude/zone.zig");

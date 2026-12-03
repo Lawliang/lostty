@@ -14,8 +14,12 @@ enum WorktreeMaker {
         var message: String
     }
 
-    /// The new worktree's folder, or why it couldn't be made.
-    static func make(branch: String, in folder: String) -> Result<String, Failure> {
+    /// The new worktree's folder, or why it couldn't be made. A new branch
+    /// records the commit it starts from (`lostty-base`); a `placeholder`
+    /// one (`wt-3`) is renamed after its feature by `+ticket working`, any
+    /// other keeps the name it was given. `base` pins where a new branch
+    /// starts (Orca's races start every entry from one commit).
+    static func make(branch: String, in folder: String, placeholder: Bool = false, base: String? = nil) -> Result<String, Failure> {
         guard BranchName.isValid(branch) else { return .failure(Failure(message: "\"\(branch)\" isn't a branch name git takes.")) }
         guard let top = output(["rev-parse", "--show-toplevel"], in: folder) else {
             return .failure(Failure(message: "\((folder as NSString).lastPathComponent) isn't a git repository."))
@@ -27,31 +31,45 @@ enum WorktreeMaker {
         guard !FileManager.default.fileExists(atPath: path) else {
             return .failure(Failure(message: "There's already a worktree for \(branch)."))
         }
-        // Offline, or no origin: start from what's here.
-        _ = git(["fetch", "--quiet", "origin"], in: main, timeout: 30)
         let exists = git(["show-ref", "--verify", "--quiet", "refs/heads/\(branch)"], in: main)?.status == 0
-        let add = exists
-            ? ["worktree", "add", path, branch]
-            : ["worktree", "add", "--no-track", "-b", branch, path, base(in: main)]
+        let start = exists ? nil : base ?? fetchedBase(in: main)
+        let add = start.map { ["worktree", "add", "--no-track", "-b", branch, path, $0] } ?? ["worktree", "add", path, branch]
         guard let result = git(add, in: main, timeout: 60) else {
             return .failure(Failure(message: "git took too long to make the worktree."))
         }
         guard result.status == 0 else { return .failure(Failure(message: reason(result.stderr))) }
-        // Lostty's to clean up once its work is in main (WorktreeCleanup).
-        if !exists { _ = git(["config", "branch.\(branch).\(WorktreeCleanup.madeKey)", "true"], in: main) }
+        if !exists {
+            // Lostty's to clean up once its work is in main (WorktreeCleanup).
+            _ = git(["config", "branch.\(branch).\(WorktreeCleanup.madeKey)", "true"], in: main)
+            if let commit = output(["rev-parse", "HEAD"], in: path) {
+                _ = git(["config", "branch.\(branch).\(WorktreeCleanup.baseKey)", commit], in: main)
+            }
+            if !placeholder { _ = git(["config", "branch.\(branch).\(keepNameKey)", "true"], in: main) }
+        }
         keepOutOfStatus(common: common, main: main)
+        WorktreeInclude.copy(from: main, to: path)
         return .success(path)
     }
 
-    /// `origin`'s default branch, else the first of main and master it
-    /// has, else what's checked out.
-    static func base(in repo: String) -> String {
-        if let head = output(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], in: repo) { return head }
-        for name in ["origin/main", "origin/master"]
-        where git(["rev-parse", "--verify", "--quiet", name], in: repo)?.status == 0 {
-            return name
+    /// Set on a branch whose name was asked for: `+ticket working` leaves it.
+    static let keepNameKey = "lostty-keep-name"
+
+    /// Where a new branch starts: origin's default branch, else origin's
+    /// main or master, each brought up to date by fetching just that
+    /// branch (offline: as last fetched); with no origin, the local main or
+    /// master; else what's checked out.
+    static func fetchedBase(in repo: String) -> String {
+        let originHead = output(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], in: repo)
+        let remote = [originHead, "origin/main", "origin/master"].compactMap { $0 }.first { isRef($0, in: repo) }
+        if let remote {
+            _ = git(["fetch", "--quiet", "origin", String(remote.dropFirst("origin/".count))], in: repo, timeout: 30)
+            return remote
         }
-        return "HEAD"
+        return ["main", "master"].first { isRef("refs/heads/\($0)", in: repo) } ?? "HEAD"
+    }
+
+    private static func isRef(_ name: String, in repo: String) -> Bool {
+        git(["rev-parse", "--verify", "--quiet", name], in: repo)?.status == 0
     }
 
     /// The main checkout's `git status` doesn't list the worktrees: their

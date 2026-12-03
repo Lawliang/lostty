@@ -32,15 +32,16 @@ extension CanvasController {
     /// `lostty +agent` request, parsed here, at the boundary. Anything
     /// else, or one that doesn't parse, is ignored.
     static func userVarChanged(_ pane: UUID, name: String, value: String) {
+        if name == OrcaVisual.userVar { shared?.orcaOpenVisual(value, from: pane) }
         if name == AgentRequest.userVar, let request = AgentRequest(json: value) {
             shared?.agentRequested(request, from: pane)
         }
-        guard name == TicketReport.userVar, let report = TicketReport(json: value) else { return }
-        shared?.ticketReported(report, from: pane)
+        guard name == TicketReport.userVar else { return }
+        shared?.orcaReported(json: value, from: pane)
     }
 
     /// Applied when the pane's role may make it (`TicketQueue.applying`);
-    /// else dropped without a word, since the CLI can't hear back. A
+    /// else the pane is told why with news, since the CLI can't hear back. A
     /// pane in a zone that says what it works on adds that to its claims,
     /// and its card's title shows it.
     func ticketReported(_ report: TicketReport, from pane: UUID) {
@@ -49,10 +50,14 @@ extension CanvasController {
             setClaims(CanvasModel.claimed(featureClaims[pane] ?? [], adding: feature), of: pane)
             return
         }
-        guard let actor = model.ticketRole(of: pane, panes: membership.panes),
-              let reported = TicketQueue.applying(
-                report, from: actor, to: tickets, in: model, newKey: { nextTicketKey(in: $0, take: true) }) else { return }
+        let actor = model.ticketRole(of: pane, panes: membership.panes)
+        guard let actor, let reported = TicketQueue.applying(
+            report, from: actor, to: tickets, in: model, newKey: { nextTicketKey(in: $0, take: true) }) else {
+            orcaReportRefused(report, actor: actor, from: pane)
+            return
+        }
         setTickets(reported)
+        OrcaNotices.shared.ticketReported(report, from: pane)
     }
 
     /// Whether `ticket`'s project starts its tickets without Start.
@@ -117,7 +122,7 @@ extension CanvasController {
         for domain in model.zones {
             guard let parent = domain.parent, let project = model.zone(parent),
                   let ticket = TicketQueue.next(
-                    in: domain.id, of: next, autoStart: project.autoStart == true, startedByHand: startedByHand),
+                    in: domain.id, of: orcaReleased(next), autoStart: project.autoStart == true, startedByHand: startedByHand),
                   let key = ticket.key else { continue }
             let featurePanes = panes.filter { membership.panes.zones[$0.id] == domain.id && $0.id != project.manager }
             let agent = featurePanes.first { pane in
@@ -130,7 +135,7 @@ extension CanvasController {
                 PaneSleep.shared.wake(sleeper.id)
             }
             guard let agent, let delivered = TicketQueue.delivering(key, into: agent.id, in: next),
-                  TicketDelivery.type(TicketDelivery.prompt(for: ticket, feature: domain.name), into: agent) else {
+                  orcaStartTicket(ticket, feature: domain.name, into: agent) else {
                 waiting = true
                 continue
             }
@@ -138,7 +143,7 @@ extension CanvasController {
             startedByHand.remove(key)
         }
         setTickets(next)
-        if deliverInbox() { waiting = true }
+        if deliverNews() { waiting = true }
         if waiting, deliveryWork == nil { deliverSoon(after: Self.deliveryRetry) }
     }
 }

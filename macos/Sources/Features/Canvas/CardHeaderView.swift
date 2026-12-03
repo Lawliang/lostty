@@ -2,9 +2,8 @@
 import AppKit
 import SwiftUI
 
-/// A card's title bar, drawn as a Mac window's: close, minimize and zoom
-/// buttons, the title and a pencil that renames the card, and the project
-/// pill and agent state. Dragging it moves the card (and the rest of the
+/// A card's title bar: the title and a pencil that renames the card, and
+/// the project pill and agent state. No window buttons: its menu closes it. Dragging it moves the card (and the rest of the
 /// selection with a selected card), and a lone card off the canvas makes it
 /// a window again (CanvasUnmerge); double-clicking zooms to the card at
 /// 100%; its menu moves the card to a window or closes it.
@@ -12,8 +11,9 @@ final class CardHeaderView: NSView {
     private let card: CardController
     private weak var canvas: CanvasController?
     private let content: PassthroughHostingView<CardHeaderContent>
-    let buttons: CardWindowButtons
     private let rename: CardRenameButton
+    /// Orca: what the card's agents need.
+    private let dot: OrcaCardDot
     /// Where a drag started, and where the cards it moves were then.
     private var start: (point: CGPoint, origins: [UUID: CGPoint])?
 
@@ -22,20 +22,13 @@ final class CardHeaderView: NSView {
         self.canvas = canvas
         let rename = CardRenameButton { [weak card] in card?.promptTabTitle() }
         self.rename = rename
+        dot = OrcaCardDot(card: card)
         content = PassthroughHostingView(rootView: CardHeaderContent(card: card) { rename.frame = $0 })
-        buttons = CardWindowButtons { [weak card, weak canvas] button in
-            guard let card, let canvas else { return }
-            switch button {
-            case .close: card.closeCard()
-            case .minimize: canvas.zoomToFit()
-            case .zoom: canvas.zoom(to: card)
-            }
-        }
         super.init(frame: .zero)
         wantsLayer = true
         addSubview(content)
-        addSubview(buttons)
         addSubview(rename)
+        addSubview(dot)
     }
 
     @available(*, unavailable)
@@ -52,9 +45,7 @@ final class CardHeaderView: NSView {
     override func layout() {
         super.layout()
         content.frame = bounds
-        let size = buttons.intrinsicContentSize
-        buttons.frame = NSRect(
-            x: CardWindowButtons.inset, y: (bounds.height - size.height) / 2, width: size.width, height: size.height)
+        dot.frame = OrcaCardDot.frame(in: bounds, zoom: enclosingScrollView?.magnification ?? 1)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -90,7 +81,11 @@ final class CardHeaderView: NSView {
         awake.state = keptAwake ? .on : .off
         awake.toolTip = "Lostty won't put this card's Claude to sleep when it's idle."
         menu.addItem(.separator())
+        // Orca: a race entry kept, or a worktree Lostty made thrown away.
+        if let keep = RaceKeep.menuItem(for: card) { menu.addItem(keep) }
+        if let discard = WorktreeDiscard.menuItem(for: card) { menu.addItem(discard) }
         menu.addItem(withTitle: "Close Card", action: #selector(closeCard), keyEquivalent: "").target = self
+        canvas?.orcaAddReviewItems(to: menu, card: card)
         return menu
     }
 
@@ -258,15 +253,14 @@ final class CardWindowButtons: NSView {
     }
 }
 
-/// What a card's title bar shows: after the buttons, the focused pane's
+/// What a card's title bar shows: the focused pane's
 /// project pill (its repo and branch, hidden outside a repo), folder icon,
 /// the key of the ticket working in it, its Claude's name, the card's title
 /// (dimmed after a name, and the first to shorten) and room for its rename
 /// pencil (`pencilMoved` places it). The Mockup window style leaves out
 /// the folder and puts the pill after the pencil.
 struct CardHeaderContent: View {
-    /// Clear of the close, minimize and zoom buttons.
-    static var titleInset: CGFloat { CardWindowButtons.inset + CardWindowButtons.width + (LosttyWindowStyle.isMockup ? 8 : 14) }
+    static let titleInset: CGFloat = 12
 
     @ObservedObject var card: CardController
     @ObservedObject private var sidebar: ExtensionSidebarModel
@@ -291,6 +285,7 @@ struct CardHeaderContent: View {
                 title(size: 13, color: .primary.opacity(0.8))
             }
             Spacer(minLength: 8)
+            RaceDiffChip(card: card)
             if card.checkingClose {
                 Text("Checking…")
                     .font(.system(size: 11, weight: .medium))

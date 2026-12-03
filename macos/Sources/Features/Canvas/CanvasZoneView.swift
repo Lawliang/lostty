@@ -138,11 +138,15 @@ final class CanvasZoneView: NSView {
 final class CanvasZoneTitle: NSView {
     let label: CanvasZoneLabel
     let caption = CanvasZoneCaptionView()
+    /// Orca: what the zone's agents need.
+    let rollup: OrcaZoneRollup
 
     init(id: UUID, canvas: CanvasController) {
         label = CanvasZoneLabel(id: id, canvas: canvas)
+        rollup = OrcaZoneRollup(zone: id)
         super.init(frame: .zero)
         addSubview(label)
+        addSubview(rollup)
         addSubview(caption)
     }
 
@@ -161,6 +165,8 @@ final class CanvasZoneTitle: NSView {
         label.show(zone.name, color: zone.color, isDomain: isDomain)
         caption.color = zone.color
         caption.isDomain = isDomain
+        rollup.color = zone.color.caption
+        rollup.isDomain = isDomain
         let inset = isDomain ? CGPoint(x: 12, y: 10) : CGPoint(x: 14, y: 12)
         frame = CGRect(
             x: zone.frame.minX + inset.x, y: zone.frame.minY + inset.y,
@@ -172,7 +178,9 @@ final class CanvasZoneTitle: NSView {
         super.layout()
         let size = label.pillSize
         label.frame = CGRect(x: 0, y: 0, width: min(size.width, bounds.width), height: size.height)
-        let start = label.frame.maxX + 8
+        let width = min(rollup.width, max(0, bounds.width - label.frame.maxX - 8))
+        rollup.frame = CGRect(x: label.frame.maxX + 8, y: 0, width: width, height: size.height)
+        let start = (width > 0 ? rollup.frame.maxX : label.frame.maxX) + 8
         caption.frame = CGRect(x: start, y: 0, width: max(0, bounds.width - start), height: size.height)
     }
 }
@@ -270,6 +278,7 @@ final class CanvasZoneLabel: NSView {
         ] {
             menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
         }
+        canvas?.orcaAddPastSessions(to: menu, zone: id)
         return menu
     }
 
@@ -365,6 +374,11 @@ extension CanvasZone.Color {
     /// dark canvas, the pill's shade on the light one.
     func caption(dark: Bool) -> NSColor {
         dark ? tint.blended(withFraction: 0.4, of: .white) ?? tint : pill
+    }
+
+    /// The same, following the appearance (Orca's zone rollup).
+    var caption: NSColor {
+        NSColor(name: nil) { caption(dark: isDark($0)) }
     }
 
     var tint: NSColor {
