@@ -52,5 +52,16 @@ struct OrcaLaunchTests {
         cap.record(child: UUID(), parent: parent, open: [parent])
         #expect(cap.refusal(from: child.uuidString) == nil)
     }
+
+    @Test func aCardTheOwnerOpenedIsRoyalAndOneATerminalOpenedIsPeasant() {
+        let mine = UUID()
+        let spawned = UUID()
+        let parents = [spawned.uuidString: mine.uuidString]
+        #expect(OrcaTier.of([mine], parents: parents) == .royal)
+        #expect(OrcaTier.of([spawned], parents: parents) == .peasant)
+        // Split by its owner, it's still the terminal another one opened.
+        #expect(OrcaTier.of([spawned, UUID()], parents: parents) == .peasant)
+        #expect(OrcaTier.of([UUID()], parents: [:]) == .royal)
+    }
 }
 #endif

@@ -29,6 +29,8 @@ final class CardView: NSView, CanvasStacked {
     private let header: CardHeaderView
     private let terminal: CardTerminalHost
     private var handles: [CardEdgeHandle] = []
+    /// Orca: royal or peasant, on the top-right corner.
+    private let tier: OrcaTierBadge
     private lazy var ring = CanvasSelectionRing(on: self)
     private var rename: CardRenameOverlay?
     var isRenaming: Bool { rename != nil }
@@ -58,6 +60,7 @@ final class CardView: NSView, CanvasStacked {
         header = CardHeaderView(card: card, canvas: canvas)
         terminal = CardTerminalHost(rootView: CardTerminal(card: card))
         terminal.card = card
+        tier = OrcaTierBadge(card: card)
         super.init(frame: .zero)
         Self.setUpWindowLook(self, content: content)
         addSubview(content)
@@ -69,6 +72,7 @@ final class CardView: NSView, CanvasStacked {
             handles.append(handle)
             addSubview(handle)
         }
+        addSubview(tier)
         // Light or dark to suit the skin, as a window's title bar is.
         chrome = card.sidebar.$chromeColor.sink { [weak self] color in
             self?.appearance = color.map { NSAppearance(named: $0.isLightColor ? .aqua : .darkAqua) } ?? nil
@@ -136,6 +140,7 @@ final class CardView: NSView, CanvasStacked {
         header.frame = NSRect(x: 0, y: 0, width: bounds.width, height: Self.headerHeight)
         terminal.frame = NSRect(x: 0, y: Self.headerHeight, width: bounds.width, height: max(0, bounds.height - Self.headerHeight))
         for handle in handles { handle.frame = CanvasModel.handleFrame(for: handle.edges, in: bounds) }
+        tier.frame = OrcaTierBadge.frame(in: bounds, zoom: enclosingScrollView?.magnification ?? 1)
         rename?.frame = bounds
         updateRing()
     }
@@ -182,6 +187,7 @@ final class CardView: NSView, CanvasStacked {
     /// A pane made in a hidden card (a split) starts drawing like any new
     /// pane: tell it the card is hidden.
     func panesChanged() {
+        tier.refresh()
         if mode == .hidden { applyMode() }
     }
 
