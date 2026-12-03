@@ -68,6 +68,9 @@ final class ExtensionSidebarModel: ObservableObject {
     }
     /// The title bar's color (the top pane's background), set by the window.
     @Published var chromeColor: NSColor?
+    /// A canvas card's panes' own background: in the Mockup window style
+    /// its bars are one surface with them. Nil in a window.
+    @Published var cardColor: NSColor?
     /// The bottom bar shows the apps in place of Claude's usage.
     @Published private(set) var showsApps = false
     /// A new window's "what's it for?" question, over everything in it.

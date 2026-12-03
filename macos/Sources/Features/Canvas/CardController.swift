@@ -93,6 +93,7 @@ final class CardController: BaseTerminalController {
     override func syncAppearance() {
         let pane = chromePane.map { NSColor($0.backgroundColor ?? $0.derivedConfig.backgroundColor).withAlphaComponent(1) }
         paneColor = pane
+        sidebar.cardColor = LosttyWindowStyle.isMockup ? pane : nil
         sidebar.chromeColor = pane.map { LosttyWindowStyle.bar(over: $0) }
     }
 
