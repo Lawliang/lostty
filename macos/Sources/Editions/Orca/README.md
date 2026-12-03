@@ -79,6 +79,9 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   wears a little gold crown on its top-right corner: it's royal. A card
   another terminal opened (or a race) wears crossed tools: it's a peasant,
   and can't open more. Hover the badge to read which.
+- **Who works for whom.** A dashed gold line runs from each royal card's
+  crown to the tools of every card it opened, and follows the cards as
+  they move.
 - **Continue keeps settings.** Continue brings agents back with the same
   model and permissions they started with. Codex started by Lostty doesn't
   stall on update or paste prompts.

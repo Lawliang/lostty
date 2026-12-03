@@ -258,11 +258,27 @@ final class CanvasDocumentView: NSView {
     func restack() {
         sortSubviews({ a, b, _ in
             func depth(_ view: NSView) -> Int {
-                view is CanvasZoneLabelLayer ? Int.min + 1 : (view as? CanvasStacked)?.stackIndex ?? Int.min
+                if view is OrcaKinLines { return Int.max }
+                return view is CanvasZoneLabelLayer ? Int.min + 1 : (view as? CanvasStacked)?.stackIndex ?? Int.min
             }
             let left = depth(a), right = depth(b)
             return left < right ? .orderedAscending : left > right ? .orderedDescending : .orderedSame
         }, context: nil)
+    }
+
+    /// Orca: a card coming or going moves the lines between cards.
+    override func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        if subview is CardView { kinChanged() }
+    }
+
+    override func willRemoveSubview(_ subview: NSView) {
+        super.willRemoveSubview(subview)
+        if subview is CardView { kinChanged() }
+    }
+
+    private func kinChanged() {
+        for case let lines as OrcaKinLines in subviews { lines.needsDisplay = true }
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -452,6 +468,8 @@ final class CanvasSurfaceView: NSView {
     let dockState = CanvasDockState()
     lazy var dock = CanvasDockView(state: dockState)
     let zones = CanvasZoneLayer(frame: NSRect(x: 0, y: 0, width: CanvasModel.size, height: CanvasModel.size))
+    /// Orca: royal cards to the peasant cards they opened.
+    let kin = OrcaKinLines(frame: NSRect(x: 0, y: 0, width: CanvasModel.size, height: CanvasModel.size))
     private let grid = CanvasGridView(frame: .zero)
     private let notifications = CanvasNotificationsView(rootView: NotificationStackView())
     let arrows = CanvasArrowsView()
@@ -469,6 +487,7 @@ final class CanvasSurfaceView: NSView {
         addSubview(scrollView)
         scrollView.document.addSubview(zones)
         scrollView.document.addSubview(zones.labels)
+        scrollView.document.addSubview(kin)
         selection.document = scrollView.document
         addSubview(selection)
         selectionBar.isHidden = true
