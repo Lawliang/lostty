@@ -48,7 +48,7 @@ final class CardView: NSView, CanvasStacked {
         }
     }
     /// Very slight: the terminal's text keeps its colors.
-    static let tintStrength: CGFloat = 0.06
+    static let tintStrength: CGFloat = 0.03
 
     var mode: Mode = .live {
         didSet { if mode != oldValue { applyMode() } }
