@@ -349,12 +349,13 @@ final class CanvasGridView: NSView {
     weak var scrollView: CanvasScrollView?
     private let dots = CALayer()
 
-    /// The website's `--paper` and `--dot` (website/custom.html).
+    /// The website's `--paper` and, in light mode, its `--dot`
+    /// (website/custom.html); in dark mode the dots are a faint white.
     static let background = NSColor(name: "LosttyCanvasBackground") { appearance in
         isDark(appearance) ? hex(0x0E0B12) : hex(0xF3F2F6)
     }
     static let dot = NSColor(name: "LosttyCanvasDot") { appearance in
-        isDark(appearance) ? hex(0x2A2432) : hex(0xCDC6D7)
+        isDark(appearance) ? NSColor(white: 1, alpha: 0.07) : hex(0xCDC6D7)
     }
     /// The website's dot: solid to 1pt, fading out by 1.6pt.
     static let dotRadius: CGFloat = 1
