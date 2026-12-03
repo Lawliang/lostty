@@ -593,6 +593,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         view.layer?.setAffineTransform(
             CGAffineTransform(translationX: frame.minX - view.frame.minX, y: frame.minY - view.frame.minY))
         CATransaction.commit()
+        surface.kin.refreshNow()
     }
 
     /// The cards a drag drew elsewhere take their frames from the model.
