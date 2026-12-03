@@ -410,6 +410,7 @@ class AppDelegate: NSObject,
         // A Claude dictation sends itself when you stop talking.
         VoiceAutoSend.shared.start()
         ClaudeRuntime.shared.messageKeptInside = { CanvasController.shared?.messageKeptInside(pane: $0, target: $1) }
+        ClaudeRuntime.shared.messageSent = { CanvasController.shared?.messageSent(from: $0, to: $1, arrives: $2) }
         // Each request's end: gold coins and what it cost, in the pane's
         // corner, and a temporary notification when nobody was looking.
         TerminalNotices.shared.start()

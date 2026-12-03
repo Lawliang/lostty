@@ -46,6 +46,16 @@ final class ClaudeRuntime: ObservableObject {
     /// it was for: the canvas's notice. Set at launch.
     var messageKeptInside: @MainActor (UUID, String) -> Void = { _, _ in }
 
+    /// A pane's agent messaged the agent named, or the pane given when it
+    /// slept; `false` when the hook stopped it. The canvas's trail. Set at
+    /// launch.
+    var messageSent: @MainActor (UUID, MessageTarget, Bool) -> Void = { _, _, _ in }
+
+    enum MessageTarget {
+        case agent(String)
+        case pane(UUID)
+    }
+
     private let now: () -> Date
     private let schedule: Scheduler
     /// Panes not focused right now. Panes start focused (SurfaceView does).
@@ -127,8 +137,15 @@ final class ClaudeRuntime: ObservableObject {
             pendingWork.remove(id)
             return
         }
-        if let target = ClaudeMessage.denied(value) { messageKeptInside(id, target) }
-        if let wake = ClaudeMessage.wake(value) { CanvasController.shared?.messageForSleeper(wake) }
+        if let target = ClaudeMessage.denied(value) {
+            messageKeptInside(id, target)
+            messageSent(id, .agent(target), false)
+        }
+        if let wake = ClaudeMessage.wake(value) {
+            CanvasController.shared?.messageForSleeper(wake)
+            messageSent(id, .pane(wake.pane), true)
+        }
+        if let target = ClaudeMessage.sent(value) { messageSent(id, .agent(target), true) }
         if let action = ClaudeMessage.action(value) {
             // A tool starting means Claude works, even with no new prompt
             // (it carries on after a permission prompt without one).
