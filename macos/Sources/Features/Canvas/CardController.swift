@@ -165,6 +165,20 @@ final class CardController: BaseTerminalController {
         return mark.map { "\($0) \(topic)" } ?? topic
     }
 
+    /// The topic without Claude Code's working mark (✳ or a spinner): the
+    /// title bar shows the agent's logo instead.
+    static func bareTopic(title: String, claim: String?, recap: String? = nil) -> String {
+        let shown = topic(title: title, claim: claim, recap: recap)
+        guard let first = shown.unicodeScalars.first, first == "✳" || ClaudeRuntime.isSpinner(shown) else { return shown }
+        return String(shown.unicodeScalars.dropFirst()).trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Claude Code marks its terminal's title with ✳ or a spinner.
+    static func titleIsClaude(_ title: String) -> Bool {
+        let trimmed = title.trimmingCharacters(in: .whitespaces)
+        return trimmed.unicodeScalars.first == "✳" || ClaudeRuntime.isSpinner(trimmed)
+    }
+
     /// What Rename starts with: the title the header shows, without its
     /// working mark, which comes and goes with Claude's work.
     static func renameText(title: String, claim: String?, recap: String? = nil) -> String {

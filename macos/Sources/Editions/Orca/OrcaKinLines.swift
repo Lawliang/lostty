@@ -181,8 +181,8 @@ final class OrcaKinLines: NSView {
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if ring.superlayer == nil { host.addSublayer(ring) }
-        layOutRing(around: focused.flatMap { id in cards.first { $0.id == id }?.frame }, color: color,
+        let active = focused.flatMap { id in cards.first { $0.id == id } }
+        layOutRing(on: focused.flatMap { canvas.view($0) as? CardView }, color: active.map { color($0.frame) },
                    width: width, gap: gap)
         for child in Set(lines.keys).subtracting(links.map(\.child)) {
             lines.removeValue(forKey: child)?.remove()
@@ -228,17 +228,24 @@ final class OrcaKinLines: NSView {
     }
 
     /// The focused card's border, in its zone's colour: the same colour
-    /// and width as a line leaving it.
-    private func layOutRing(around frame: CGRect?, color: (CGRect) -> NSColor, width: CGFloat, gap: CGFloat) {
-        guard let frame else {
+    /// and width as a line leaving it. A layer of the card's own, so it's
+    /// over the cards behind it and moves with it in a drag.
+    private func layOutRing(on card: CardView?, color: NSColor?, width: CGFloat, gap: CGFloat) {
+        guard let card, let color, let layer = card.layer else {
             ring.isHidden = true
             return
         }
+        if ring.superlayer !== layer {
+            ring.removeFromSuperlayer()
+            ring.zPosition = 999
+            layer.addSublayer(ring)
+        }
         let radius = CardView.cornerRadius + gap
         ring.isHidden = false
-        ring.path = CGPath(roundedRect: frame.insetBy(dx: -gap, dy: -gap), cornerWidth: radius, cornerHeight: radius, transform: nil)
+        ring.path = CGPath(roundedRect: card.bounds.insetBy(dx: -gap, dy: -gap), cornerWidth: radius, cornerHeight: radius,
+                           transform: nil)
         ring.lineWidth = width
-        ring.strokeColor = color(frame).cgColor
+        ring.strokeColor = color.cgColor
     }
 
     /// A short run of dots from the royal card toward the helper, twice,

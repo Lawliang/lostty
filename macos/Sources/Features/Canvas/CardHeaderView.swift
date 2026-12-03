@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import LosttyRemote
 import SwiftUI
 
 /// A card's title bar: the title and a pencil that renames the card, and
@@ -271,6 +272,9 @@ struct CardHeaderContent: View {
     @ObservedObject var card: CardController
     @ObservedObject private var sidebar: ExtensionSidebarModel
     @ObservedObject private var style = WindowStylePreferences.shared
+    /// The agent the focused pane's hooks report; only this card's pane,
+    /// so a change elsewhere doesn't redraw it.
+    @State private var hookAgent: TerminalAgent?
     let pencilMoved: (CGRect) -> Void
 
     init(card: CardController, pencilMoved: @escaping (CGRect) -> Void) {
@@ -281,6 +285,17 @@ struct CardHeaderContent: View {
 
     private var focusedPane: Ghostty.SurfaceView? {
         sidebar.focusedSurfaceID.flatMap { id in card.surfaceTree.first { $0.id == id } }
+    }
+
+    /// Who drives the focused pane: its hooks say, or Claude Code's title
+    /// mark does before its first hook.
+    private var agent: TerminalAgent? {
+        hookAgent ?? (CardController.titleIsClaude(card.title) ? .claude : nil)
+    }
+
+    private func readAgent() {
+        let seen = sidebar.focusedSurfaceID.flatMap { PaneAgentModels.shared.agents[$0] }
+        if hookAgent != seen { hookAgent = seen }
     }
 
     var body: some View {
@@ -306,6 +321,8 @@ struct CardHeaderContent: View {
         .padding(.trailing, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .coordinateSpace(name: Self.space)
+        .onReceive(PaneAgentModels.shared.$agents) { _ in readAgent() }
+        .onChange(of: sidebar.focusedSurfaceID) { readAgent() }
     }
 
     private var mockupTitleColor: Color {
@@ -318,15 +335,18 @@ struct CardHeaderContent: View {
     /// the title under them, a little bigger. Only the title when there's
     /// no name.
     private var mockupTitle: some View {
-        let topic = CardController.topic(title: card.title, claim: card.claim, recap: card.titleOverride == nil ? card.recap : nil)
-        return VStack(alignment: .leading, spacing: 2) {
-            if card.agentName != nil || card.ticketKey != nil { mockupName }
-            if !topic.isEmpty || card.agentName == nil {
-                Text(topic)
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(mockupTitleColor)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+        let topic = CardController.bareTopic(title: card.title, claim: card.claim, recap: card.titleOverride == nil ? card.recap : nil)
+        return HStack(spacing: 8) {
+            if let agent { AgentLogo(agent: agent, size: 20, ink: mockupTitleColor) }
+            VStack(alignment: .leading, spacing: 2) {
+                if card.agentName != nil || card.ticketKey != nil { mockupName }
+                if !topic.isEmpty || card.agentName == nil {
+                    Text(topic)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(mockupTitleColor)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
             }
         }
     }
@@ -365,13 +385,14 @@ struct CardHeaderContent: View {
                     .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
                     .help("Working on \(key)")
             }
+            if let agent { AgentLogo(agent: agent, size: size + 1, ink: color) }
             if let name = card.agentName {
                 Text(name)
                     .font(PaneFont.mono(size, .bold))
                     .foregroundStyle(color)
                     .fixedSize()
             }
-            Text(CardController.topic(title: card.title, claim: card.claim, recap: card.titleOverride == nil ? card.recap : nil))
+            Text(CardController.bareTopic(title: card.title, claim: card.claim, recap: card.titleOverride == nil ? card.recap : nil))
                 .font(PaneFont.mono(size, card.agentName == nil ? .bold : .regular))
                 .foregroundStyle(card.agentName == nil ? AnyShapeStyle(color) : AnyShapeStyle(.secondary))
                 .lineLimit(1)
@@ -383,6 +404,40 @@ struct CardHeaderContent: View {
     }
 
     private static let space = "CardHeaderContent"
+}
+
+/// The logo of the agent driving a pane: Claude's, OpenAI's for Codex,
+/// Gemini's for Gemini (agy), in its own colour (Codex's in the title's ink).
+struct AgentLogo: View {
+    let agent: TerminalAgent
+    let size: CGFloat
+    let ink: Color
+
+    var body: some View {
+        Image(Self.image(agent))
+            .resizable()
+            .renderingMode(.template)
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .foregroundStyle(color)
+            .help(agent.name)
+    }
+
+    static func image(_ agent: TerminalAgent) -> String {
+        switch agent {
+        case .claude: "AgentClaude"
+        case .codex: "AgentCodex"
+        case .agy: "AgentGemini"
+        }
+    }
+
+    private var color: Color {
+        switch agent {
+        case .claude: Color(red: 0.85, green: 0.47, blue: 0.34)
+        case .codex: ink
+        case .agy: Color(red: 0.19, green: 0.53, blue: 1)
+        }
+    }
 }
 
 /// The pencil after a card's title: asks for a new title for the card.
