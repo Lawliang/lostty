@@ -1,19 +1,26 @@
 #if os(macOS)
 import SwiftUI
 
-/// The light veil over a sleeping pane (`PaneSleep`). Clicks pass through
-/// to the pane, and a click there wakes it.
+/// Over a sleeping pane (`PaneSleep`): the same dimmed pane and typed
+/// line as "Ready for response", saying "Idle". Clicks pass through to the
+/// pane, and a click there wakes it.
 struct SleepVeil: View {
+    static let text = "Idle"
+
     let surfaceID: UUID
+    /// The pane's cell size in points, to match the terminal's text size.
+    let cellSize: CGSize
     @ObservedObject private var sleep = PaneSleep.shared
+    @ObservedObject private var skins = SkinsRuntime.shared.manager
 
     var body: some View {
-        let veiled = sleep.isVeiled(surfaceID)
-        ZStack {
-            if veiled { Color.white.opacity(0.14) }
+        if sleep.isVeiled(surfaceID) {
+            ReadyLine(
+                text: Self.text,
+                fontSize: ClaudeReadyOverlay.fontSize(cellHeight: cellSize.height),
+                accent: ClaudeReadyOverlay.accent(for: skins.effectiveSkin(surfaceID)))
+                .allowsHitTesting(false)
         }
-        .animation(.easeOut(duration: 0.25), value: veiled)
-        .allowsHitTesting(false)
     }
 }
 #endif

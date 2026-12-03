@@ -90,7 +90,9 @@ enum ReadyAnimation {
     }
 }
 
-private struct ReadyLine: View {
+/// The dimmed pane with one typed-out line: "Ready for response" and its
+/// kin, and a sleeping pane's "Idle" (SleepVeil).
+struct ReadyLine: View {
     let text: String
     let fontSize: CGFloat
     let accent: Color

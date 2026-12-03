@@ -126,6 +126,7 @@ final class ClaudeRuntime: ObservableObject {
 
     func userVarChanged(_ id: UUID, name: String, value: String) {
         guard name == ClaudeConstants.userVarName else { return }
+        PaneAgentModels.shared.saw(id, ClaudeMessage.agentKind(value).flatMap { TerminalAgent(rawValue: $0.rawValue) } ?? .claude)
         if let model = ClaudeMessage.model(value),
            let agent = ClaudeMessage.agentKind(value).flatMap({ TerminalAgent(rawValue: $0.rawValue) }) {
             PaneAgentModels.shared.seen(id, agent, model)

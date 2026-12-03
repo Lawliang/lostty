@@ -1,4 +1,5 @@
 #if os(macOS)
+import LosttyRemote
 import Testing
 @testable import Lostty
 
@@ -83,6 +84,23 @@ struct RecapTitlesTests {
         #expect(RecapTitles.clean("**Window Light subagent mode**\nThis names the work.") == "Window Light subagent mode")
         #expect(RecapTitles.clean("  \n") == nil)
         #expect(RecapTitles.clean("Sure, here is a title for the work that this session has been doing") == nil)
+    }
+
+    @MainActor @Test func theTitleBarDropsClaudesWorkingMarkAndKnowsClaudeByIt() {
+        #expect(CardController.bareTopic(title: "✳ Handoff", claim: "recap titles") == "recap titles")
+        #expect(CardController.bareTopic(title: "⠐ Handoff", claim: nil) == "Handoff")
+        #expect(CardController.bareTopic(title: "~/projects/app", claim: nil) == "~/projects/app")
+        #expect(CardController.titleIsClaude("✳ Handoff"))
+        #expect(CardController.titleIsClaude("◐ Handoff"))
+        #expect(!CardController.titleIsClaude("zsh"))
+    }
+
+    @MainActor @Test func aPaneKeepsTheAgentItsHooksNameUntilItsCommandEnds() {
+        let pane = UUID()
+        PaneAgentModels.shared.saw(pane, .codex)
+        #expect(PaneAgentModels.shared.agents[pane] == .codex)
+        PaneAgentModels.shared.forget(pane)
+        #expect(PaneAgentModels.shared.agents[pane] == nil)
     }
 }
 #endif
