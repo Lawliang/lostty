@@ -79,5 +79,15 @@ struct OrcaLaunchTests {
         #expect(links.allSatisfy { $0.from == frames.king })
         #expect(Set(links.map(\.to.minY)) == [0, 400])
     }
+
+    @Test func aLineLeavesTheSideOfTheRoyalCardThatFacesTheHelper() {
+        let king = CGRect(x: 0, y: 0, width: 400, height: 300)
+        let right = OrcaKinLines.ends(from: king, to: CGRect(x: 500, y: 20, width: 400, height: 300), out: 3)
+        #expect(right.start == CGPoint(x: 403, y: 150))
+        #expect(right.end == CGPoint(x: 500, y: 170))
+        let below = OrcaKinLines.ends(from: king, to: CGRect(x: 20, y: 400, width: 400, height: 300), out: 0)
+        #expect(below.start == CGPoint(x: 200, y: 300))
+        #expect(below.end == CGPoint(x: 220, y: 400))
+    }
 }
 #endif
