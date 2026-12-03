@@ -812,6 +812,9 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         membership = (now, model)
         surface.kin.refresh()
         CanvasAttention.shared.canvasChanged(now, model: model)
+        for card in model.cards {
+            views[card.id]?.zoneTint = model.zone(for: card.frame).flatMap { model.zone($0) }?.color.tint
+        }
 
         for pane in zoneFiles.keys where now.zones[pane] == nil {
             zoneStore.removeZone(pane)

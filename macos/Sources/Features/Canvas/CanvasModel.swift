@@ -667,9 +667,9 @@ enum CanvasZoom {
 
 /// The dot grid behind the cards: a dot every `spacing` screen points.
 enum CanvasGrid {
-    /// The dots' spacing on screen, the same at every zoom: the terminal
-    /// reskin's square 22pt grid.
-    static let spacing = CGSize(width: 22, height: 22)
+    /// The dots' spacing on screen, the same at every zoom: a square 18pt
+    /// grid.
+    static let spacing = CGSize(width: 18, height: 18)
 
     /// Where the first dot sits on screen (the view's top-left at 0, 0) when
     /// the view shows the document from `origin` at `zoom`, so dots move
@@ -680,6 +680,29 @@ enum CanvasGrid {
             return (screen / gap).rounded(.up) * gap - screen
         }
         return CGPoint(x: first(origin.x, spacing.width), y: first(origin.y, spacing.height))
+    }
+
+    /// How far the canvas has panned, in screen points: the dots move with
+    /// a pan and hold still through a zoom, which moves the origin too.
+    struct Pan: Equatable {
+        private(set) var travelled: CGPoint?
+        private var last: CGPoint = .zero
+        private var zoom: CGFloat = 1
+
+        /// The first dot's place now the view shows from `origin` at `zoom`.
+        /// `settling`: the view is catching up with where it's drawn, in
+        /// steps that aren't pans.
+        mutating func firstDot(origin: CGPoint, zoom: CGFloat, settling: Bool = false) -> CGPoint {
+            var at = travelled ?? CGPoint(x: origin.x * zoom, y: origin.y * zoom)
+            if travelled != nil, zoom == self.zoom, !settling {
+                at.x += (origin.x - last.x) * zoom
+                at.y += (origin.y - last.y) * zoom
+            }
+            travelled = at
+            last = origin
+            self.zoom = zoom
+            return CanvasGrid.firstDot(origin: at, zoom: 1)
+        }
     }
 }
 

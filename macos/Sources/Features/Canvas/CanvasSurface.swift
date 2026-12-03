@@ -102,6 +102,8 @@ final class CanvasScrollView: NSScrollView {
     var userMoves: (() -> Void)?
     private var panning = false
     private var pinching = false
+    /// `settleDrawn` is scrolling to where the canvas is drawn already.
+    private(set) var settling = false
     /// The scroll under way started with ⌘ down: it zooms.
     private var scrollZooming = false
     /// How much a point of ⌘-scroll zooms: finer than a pinch.
@@ -145,6 +147,8 @@ final class CanvasScrollView: NSScrollView {
     /// Scrolls to where the canvas is drawn, so it's drawn as it is again.
     func settleDrawn() {
         guard let view = drawn else { return }
+        settling = true
+        defer { settling = false }
         // One transaction: draw(at:)'s own would show the canvas undrawn,
         // where it was before the pan or pinch, for a frame.
         CATransaction.begin()
@@ -345,12 +349,13 @@ final class CanvasGridView: NSView {
     weak var scrollView: CanvasScrollView?
     private let dots = CALayer()
 
-    /// The website's `--paper` and `--dot` (website/custom.html).
+    /// The website's `--paper` and, in light mode, its `--dot`
+    /// (website/custom.html); in dark mode the dots are a faint white.
     static let background = NSColor(name: "LosttyCanvasBackground") { appearance in
         isDark(appearance) ? hex(0x0E0B12) : hex(0xF3F2F6)
     }
     static let dot = NSColor(name: "LosttyCanvasDot") { appearance in
-        isDark(appearance) ? hex(0x2A2432) : hex(0xCDC6D7)
+        isDark(appearance) ? NSColor(white: 1, alpha: 0.07) : hex(0xCDC6D7)
     }
     /// The website's dot: solid to 1pt, fading out by 1.6pt.
     static let dotRadius: CGFloat = 1
@@ -367,6 +372,7 @@ final class CanvasGridView: NSView {
 
     /// What the picture was drawn for.
     private var drawn: (size: CGSize, scale: CGFloat)?
+    private var pan = CanvasGrid.Pan()
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -392,9 +398,9 @@ final class CanvasGridView: NSView {
         update()
     }
 
-    /// The canvas panned or zoomed: the picture only moves (the dots keep
-    /// their spacing at every zoom), and is redrawn only for a new size,
-    /// screen or appearance.
+    /// The canvas panned or zoomed: the picture moves with a pan and holds
+    /// still through a zoom (the dots keep their spacing at every zoom),
+    /// and is redrawn only for a new size, screen or appearance.
     func update() {
         guard let scrollView, bounds.width > 0, bounds.height > 0 else { return }
         let gap = CanvasGrid.spacing
@@ -411,7 +417,8 @@ final class CanvasGridView: NSView {
             drawn = (size, scale)
         }
         // Each dot sits mid-cell; one row and column of them start off-view.
-        let first = CanvasGrid.firstDot(origin: scrollView.shownRect.origin, zoom: scrollView.shownZoom)
+        let first = pan.firstDot(
+            origin: scrollView.shownRect.origin, zoom: scrollView.shownZoom, settling: scrollView.settling)
         let top = first.y - gap.height / 2 - gap.height
         dots.position = CGPoint(x: first.x - gap.width / 2 - gap.width,
                                 y: layer?.isGeometryFlipped == true ? top : bounds.height - top - size.height)
