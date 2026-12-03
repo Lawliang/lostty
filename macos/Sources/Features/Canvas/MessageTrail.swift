@@ -25,7 +25,7 @@ enum MessageTrail {
     static let glow: TimeInterval = 2.2
     static let senderGlow: TimeInterval = 0.7
     static let sparkLife: TimeInterval = 0.75
-    static let sparks = 70
+    static let sparks = 180
     /// Flights at once; a burst past this is dropped.
     static let limit = 6
     /// From the view's edge to where a stream to an off-screen card ends.
