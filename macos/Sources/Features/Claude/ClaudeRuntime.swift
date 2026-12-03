@@ -1,5 +1,6 @@
 #if os(macOS)
 import Foundation
+import LosttyRemote
 import Combine
 
 /// App-wide Claude wiring: each pane's trace phase, fed by `+claude-state`
@@ -125,6 +126,10 @@ final class ClaudeRuntime: ObservableObject {
 
     func userVarChanged(_ id: UUID, name: String, value: String) {
         guard name == ClaudeConstants.userVarName else { return }
+        if let model = ClaudeMessage.model(value),
+           let agent = ClaudeMessage.agentKind(value).flatMap({ TerminalAgent(rawValue: $0.rawValue) }) {
+            PaneAgentModels.shared.seen(id, agent, model)
+        }
         heard[id] = now()
         if ClaudeMessage.isStart(value) {
             agentSeen(id, ClaudeMessage.agentKind(value))

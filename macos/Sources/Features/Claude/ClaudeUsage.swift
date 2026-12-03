@@ -144,6 +144,7 @@ final class ClaudeUsageRuntime: ObservableObject {
     }
 
     private func forget(_ id: UUID) {
+        PaneAgentModels.shared.forget(id)
         if sessions.contains(id) { sessions.remove(id) }
         if contexts[id] != nil { contexts[id] = nil }
         if models[id] != nil { models[id] = nil }

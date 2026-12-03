@@ -78,6 +78,7 @@ pub fn run(gpa: Allocator) !u8 {
                 speakTexts(alloc, kind, "PreInvocation", &.{take(alloc, pane, .say)});
                 return 0;
             }
+            detail.model = otherModel(kind, input);
             const note = take(alloc, pane, .zone_say);
             const others = if (note != null) othersLine(alloc, pane, input) else null;
             speakTexts(alloc, kind, "UserPromptSubmit", &.{ take(alloc, pane, .say), note, others, claimOnce(alloc, pane, input) });
@@ -109,6 +110,7 @@ pub fn run(gpa: Allocator) !u8 {
         // other start says `start`: a sleeping pane's resume woke it.
         .start => {
             const source = speak.sessionSource(input) orelse return 0;
+            detail.model = otherModel(kind, input);
             const cleared = std.mem.eql(u8, source, "clear");
             if (zone.briefsAt(source)) {
                 const handoff = if (cleared) take(alloc, pane, .start) else null;
@@ -124,6 +126,7 @@ pub fn run(gpa: Allocator) !u8 {
         .idle, .resumed => {
             // An agy stop with background work still going isn't done yet.
             if (kind == .agy and !agent_out.fullyIdle(raw)) return 0;
+            detail.model = otherModel(kind, input);
             if (state == .resumed) if (protocol.subagent(alloc, input)) |agent| {
                 stopped = protocol.encodeSequence(alloc, .subagent_done, .{ .agent = agent }, tmux) catch null;
             };
@@ -208,6 +211,12 @@ fn record(alloc: Allocator, state: protocol.State, wait: ?orca.Wait, from: orca.
             "set-option", "-p",         "-t", tmux_pane, orca.wait_option, orca.waitWord(state, wait),
         },
     }) catch {};
+}
+
+/// Codex's or Gemini's model, which the hook names; Claude's comes with
+/// its usage report.
+fn otherModel(kind: protocol.Kind, input: std.json.Value) ?[]const u8 {
+    return if (kind == .claude) null else protocol.model(input);
 }
 
 /// Writes `seq` to the pane's terminal; always 0, as a hook never fails.
