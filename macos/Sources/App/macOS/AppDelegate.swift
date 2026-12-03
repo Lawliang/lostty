@@ -442,6 +442,15 @@ class AppDelegate: NSObject,
         }
         HookNotifications.checkAtLaunch()
         AgentPaneWatch.start()
+        #if DEBUG
+        // `open -n --env LOSTTY_DEBUG_CANVAS=2 Lostty.app`: the canvas with
+        // that many cards, for checking it without clicking menus.
+        let debugCards = ProcessInfo.processInfo.environment["LOSTTY_DEBUG_CANVAS"].flatMap(Int.init) ?? 0
+        if debugCards > 0 {
+            let canvas = CanvasController.show(ghostty)
+            for _ in 1..<max(1, debugCards) { canvas.newCard() }
+        }
+        #endif
         if AgentCoordination.isOn {
             GuardRuntime.shared.start()
             ClaudeRuntime.shared.agentGone = { GuardRuntime.shared.agentGone($0) }
