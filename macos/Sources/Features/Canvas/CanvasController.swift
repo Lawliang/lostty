@@ -224,6 +224,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             self?.drawsZone = false
         }
         surface.zones.canvas = self
+        surface.kin.canvas = self
         document.typed = { [weak self] key in self?.shortcut(key) ?? false }
         surface.addMenu.chose = { [weak self] item in self?.add(item) }
         surface.addMenu.choseAgent = { [weak self] recipe in self?.newAgent(recipe) }
@@ -508,6 +509,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         previous.syncFocusToSurfaceTree()
         sidebar.focusedSurfaceID = nil
         for view in views.values { view.isFocusedCard = false }
+        surface.kin.refresh()
     }
 
     /// A card's pane is taking keyboard focus: the card is the focused one
@@ -532,6 +534,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         for (id, view) in views { view.isFocusedCard = id == card.id }
         for panel in ticketPanels.values { panel.isFocusedCard = false }
         orcaUpdateTether()
+        surface.kin.refresh()
     }
 
     func bringToFront(_ id: UUID) {
@@ -807,6 +810,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         let now = model.paneZones(cards.map { ($0.id, $0.surfaceTree.map(\.id)) })
         let before = membership
         membership = (now, model)
+        surface.kin.refresh()
         CanvasAttention.shared.canvasChanged(now, model: model)
 
         for pane in zoneFiles.keys where now.zones[pane] == nil {
@@ -1282,6 +1286,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         // As thick on screen as the zoom changes.
         for id in selection { view(id)?.updateRing() }
         surface.zones.updateEdges()
+        surface.kin.refresh()
         // While the zoom moves the panes keep their pixels (the compositor
         // scales them) and their grid; they re-render once it settles.
         for card in cards {

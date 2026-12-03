@@ -16,7 +16,7 @@ enum OrcaTier: Equatable {
 
     var symbol: String {
         switch self {
-        case .royal: "crown.fill"
+        case .royal: "crown.fill" // drawn by OrcaTierBadge.crown()
         case .peasant: "wrench.and.screwdriver.fill"
         }
     }
@@ -91,9 +91,36 @@ final class OrcaTierBadge: NSView {
         tier = card.map { OrcaTier.of($0.surfaceTree.map(\.id), parents: parents) }
     }
 
+    /// The royal crown: five points with a ball on three, over a band,
+    /// about 30 wide round its middle.
+    static func crown() -> NSBezierPath {
+        let path = NSBezierPath()
+        path.move(to: CGPoint(x: -11, y: 6))
+        for point in [(-13, -6), (-5, 0), (0, -9), (5, 0), (13, -6), (11, 6)] {
+            path.line(to: CGPoint(x: point.0, y: point.1))
+        }
+        path.close()
+        path.append(NSBezierPath(roundedRect: CGRect(x: -11, y: 7, width: 22, height: 3.5), xRadius: 1.2, yRadius: 1.2))
+        for ball in [CGPoint(x: -13, y: -7), CGPoint(x: 0, y: -10), CGPoint(x: 13, y: -7)] {
+            path.append(NSBezierPath(ovalIn: CGRect(x: ball.x - 2, y: ball.y - 2, width: 4, height: 4)))
+        }
+        return path
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         guard let tier else { return }
         let glyph = bounds.width / 1.4
+        if tier == .royal, let context = NSGraphicsContext.current?.cgContext {
+            context.saveGState()
+            context.translateBy(x: bounds.midX, y: bounds.midY)
+            context.rotate(by: Self.tilt * .pi / 180)
+            context.scaleBy(x: glyph / 28, y: glyph / 28)
+            context.setShadow(offset: CGSize(width: 0, height: 1), blur: 3, color: NSColor.black.withAlphaComponent(0.55).cgColor)
+            tier.color.setFill()
+            Self.crown().fill()
+            context.restoreGState()
+            return
+        }
         let config = NSImage.SymbolConfiguration(pointSize: glyph, weight: .semibold)
             .applying(.init(paletteColors: [tier.color]))
         guard let image = NSImage(systemSymbolName: tier.symbol, accessibilityDescription: tier.word)?

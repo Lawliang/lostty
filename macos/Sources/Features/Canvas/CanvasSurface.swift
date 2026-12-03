@@ -258,7 +258,7 @@ final class CanvasDocumentView: NSView {
     func restack() {
         sortSubviews({ a, b, _ in
             func depth(_ view: NSView) -> Int {
-                if view is OrcaKinLines { return Int.max }
+                if view is OrcaKinLines { return Int.min + 2 }
                 return view is CanvasZoneLabelLayer ? Int.min + 1 : (view as? CanvasStacked)?.stackIndex ?? Int.min
             }
             let left = depth(a), right = depth(b)
@@ -278,7 +278,7 @@ final class CanvasDocumentView: NSView {
     }
 
     private func kinChanged() {
-        for case let lines as OrcaKinLines in subviews { lines.needsDisplay = true }
+        for case let lines as OrcaKinLines in subviews { lines.refresh() }
     }
 
     override func mouseDown(with event: NSEvent) {
