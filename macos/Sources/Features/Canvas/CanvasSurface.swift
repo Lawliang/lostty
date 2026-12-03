@@ -102,6 +102,8 @@ final class CanvasScrollView: NSScrollView {
     var userMoves: (() -> Void)?
     private var panning = false
     private var pinching = false
+    /// `settleDrawn` is scrolling to where the canvas is drawn already.
+    private(set) var settling = false
     /// The scroll under way started with ⌘ down: it zooms.
     private var scrollZooming = false
     /// How much a point of ⌘-scroll zooms: finer than a pinch.
@@ -145,6 +147,8 @@ final class CanvasScrollView: NSScrollView {
     /// Scrolls to where the canvas is drawn, so it's drawn as it is again.
     func settleDrawn() {
         guard let view = drawn else { return }
+        settling = true
+        defer { settling = false }
         // One transaction: draw(at:)'s own would show the canvas undrawn,
         // where it was before the pan or pinch, for a frame.
         CATransaction.begin()
@@ -396,7 +400,8 @@ final class CanvasGridView: NSView {
             drawn = (size, scale)
         }
         // Each dot sits mid-cell; one row and column of them start off-view.
-        let first = pan.firstDot(origin: scrollView.shownRect.origin, zoom: scrollView.shownZoom)
+        let first = pan.firstDot(
+            origin: scrollView.shownRect.origin, zoom: scrollView.shownZoom, settling: scrollView.settling)
         let top = first.y - gap.height / 2 - gap.height
         dots.position = CGPoint(x: first.x - gap.width / 2 - gap.width,
                                 y: layer?.isGeometryFlipped == true ? top : bounds.height - top - size.height)

@@ -690,9 +690,11 @@ enum CanvasGrid {
         private var zoom: CGFloat = 1
 
         /// The first dot's place now the view shows from `origin` at `zoom`.
-        mutating func firstDot(origin: CGPoint, zoom: CGFloat) -> CGPoint {
+        /// `settling`: the view is catching up with where it's drawn, in
+        /// steps that aren't pans.
+        mutating func firstDot(origin: CGPoint, zoom: CGFloat, settling: Bool = false) -> CGPoint {
             var at = travelled ?? CGPoint(x: origin.x * zoom, y: origin.y * zoom)
-            if travelled != nil, zoom == self.zoom {
+            if travelled != nil, zoom == self.zoom, !settling {
                 at.x += (origin.x - last.x) * zoom
                 at.y += (origin.y - last.y) * zoom
             }
