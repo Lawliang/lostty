@@ -50,6 +50,12 @@ struct SettingsView: View {
                          : "A bubble at the top right says which terminal finished.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    Toggle("Show messages between terminals", isOn: Binding(
+                        get: { !UserDefaults.ghostty.bool(forKey: MessageTrail.offKey) },
+                        set: { UserDefaults.ghostty.set(!$0, forKey: MessageTrail.offKey) }))
+                    Text("On the canvas, sparkles fly from the terminal that sends a message to the one that gets it.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     Toggle("Mute notifications", isOn: $notifications.muted)
                     Text("No bubbles, arrows or Mac banners, and no sounds. "
                          + "An agent asking for approval still shows.")

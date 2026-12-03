@@ -66,6 +66,9 @@ pub const Detail = struct {
     /// `tool`: the agent a SendMessage was for, kept inside the pane's
     /// zone (zone.zig), for the canvas's notice.
     denied: ?[]const u8 = null,
+    /// `tool`: the agent a SendMessage goes to, let through, for the
+    /// canvas's trail from this pane's card to that agent's.
+    sent: ?[]const u8 = null,
     /// `tool`: a SendMessage held for a sleeping agent (sleep.zig), for the
     /// app to wake it and pass the message on.
     wake: ?Wake = null,
@@ -482,6 +485,7 @@ fn encodeJson(alloc: Allocator, state: State, detail: Detail) ![]u8 {
         .wait = detail.wait,
         .transcript = detail.transcript,
         .denied = detail.denied,
+        .sent = detail.sent,
         .wake = detail.wake,
         .agent = detail.agent,
         .shell = detail.shell,
@@ -802,6 +806,10 @@ test "claude protocol: encodeSequence carries a message kept inside the zone" {
     try t.expectEqualStrings(
         \\{"v":1,"state":"tool","action":"SendMessage","denied":"lostty-a9"}
     , try decodeSequence(alloc, kept));
+    const sent = try encodeSequence(alloc, .tool, .{ .action = "SendMessage", .sent = "lostty-a9" }, false);
+    try t.expectEqualStrings(
+        \\{"v":1,"state":"tool","action":"SendMessage","sent":"lostty-a9"}
+    , try decodeSequence(alloc, sent));
 }
 
 test "claude protocol: encodeSequence carries a message held for a sleeping agent" {

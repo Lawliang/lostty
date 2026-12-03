@@ -59,6 +59,14 @@ enum ClaudeMessage {
         return action
     }
 
+    /// The agent a SendMessage goes to, when the hook let it through:
+    /// `{"v":1,"state":"tool","action":"SendMessage","sent":"name"}`.
+    static func sent(_ value: String) -> String? {
+        guard let object = object(value), object["state"] as? String == "tool",
+              let target = object["sent"] as? String, !target.isEmpty else { return nil }
+        return target
+    }
+
     /// A SendMessage the hook held for a sleeping agent:
     /// `{"v":1,"state":"tool",…,"wake":{"pane":"…","from":"…","message":"…"}}`.
     /// The message is missing when it was too long to carry.
