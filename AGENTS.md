@@ -89,6 +89,15 @@ Lostty is an edition: a branch `edition/<name>` from `main`
   sessions. Drive it with AppleScript, tmux, or events posted to it.
 - Check that the test really happened: the pan moved, the pointer
   was over the cards, the app was in front.
+- Clean up every test copy. A Debug copy you launch gets its own
+  bundle ID (copy the app, change CFBundleIdentifier, re-sign ad
+  hoc), its own tmux socket (`TMUX_TMPDIR`) and its own scratch
+  home, so nothing it opens lands in the shared tmux server or
+  comes back in another Debug build's restored windows. When
+  you're done: quit it by pid through its menu (never `kill -9`,
+  which leaves its windows to be restored), kill its tmux server,
+  delete its scratch home, and check that `tmux -L lostty ls`
+  shows no session in your scratchpad.
 - Ask the user only for what you can't do yourself, such as real
   hardware or their accounts, and say what you already checked.
 
