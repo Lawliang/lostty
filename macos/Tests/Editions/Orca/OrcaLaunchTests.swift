@@ -63,5 +63,21 @@ struct OrcaLaunchTests {
         #expect(OrcaTier.of([spawned, UUID()], parents: parents) == .peasant)
         #expect(OrcaTier.of([UUID()], parents: [:]) == .royal)
     }
+
+    @Test func aLineGoesFromEachRoyalCardToThePeasantsItOpened() {
+        let king = UUID(), worker = UUID(), helper = UUID(), loner = UUID(), raced = UUID()
+        let frames = (king: CGRect(x: 0, y: 0, width: 400, height: 300), worker: CGRect(x: 500, y: 0, width: 400, height: 300),
+                      helper: CGRect(x: 0, y: 400, width: 400, height: 300), loner: CGRect(x: 900, y: 900, width: 10, height: 10),
+                      raced: CGRect(x: 2000, y: 0, width: 10, height: 10))
+        let cards = [(id: UUID(), panes: [king], frame: frames.king), (id: UUID(), panes: [worker], frame: frames.worker),
+                     (id: UUID(), panes: [helper], frame: frames.helper), (id: UUID(), panes: [loner], frame: frames.loner),
+                     (id: UUID(), panes: [raced], frame: frames.raced)]
+        let parents = [worker.uuidString: king.uuidString, helper.uuidString: king.uuidString,
+                       raced.uuidString: "race:\(UUID().uuidString)"]
+        let links = OrcaKinLines.links(cards, parents: parents)
+        #expect(links.count == 2)
+        #expect(links.allSatisfy { $0.from == frames.king })
+        #expect(Set(links.map(\.to.minY)) == [0, 400])
+    }
 }
 #endif
