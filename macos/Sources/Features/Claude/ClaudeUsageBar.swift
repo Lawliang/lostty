@@ -30,7 +30,7 @@ struct ClaudeUsageBar: View {
     @State private var resources: PaneResources?
 
     private var pane: UUID? { model.focusedSurfaceID }
-    private var chrome: NSColor { model.chromeColor ?? .windowBackgroundColor }
+    private var chrome: NSColor { model.cardColor ?? model.chromeColor ?? .windowBackgroundColor }
     private var ink: Color { chrome.isLight ? .black : .white }
     private var accent: Color {
         pane.flatMap { skins.effectiveSkin($0) }.map { Color(rgb: $0.accent) } ?? ink.opacity(0.8)
@@ -57,7 +57,7 @@ struct ClaudeUsageBar: View {
                         .padding(.trailing, ClaudeUsageFit.gap)
                         .transition(.opacity)
                 }
-                appsButton
+                if !model.available.isEmpty { appsButton }
             }
             .padding(.leading, ClaudeUsageFit.leading)
             .padding(.trailing, 8)

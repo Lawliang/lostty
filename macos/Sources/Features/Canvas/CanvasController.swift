@@ -800,6 +800,9 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         let now = model.paneZones(cards.map { ($0.id, $0.surfaceTree.map(\.id)) })
         let before = membership
         membership = (now, model)
+        for card in model.cards {
+            views[card.id]?.zoneTint = model.zone(for: card.frame).flatMap { model.zone($0) }?.color.tint
+        }
 
         for pane in zoneFiles.keys where now.zones[pane] == nil {
             zoneStore.removeZone(pane)

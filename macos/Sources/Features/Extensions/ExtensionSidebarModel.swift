@@ -18,10 +18,18 @@ enum LosttyExtension: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// Branches is hidden in every build for now: the owner is retiring
+    /// it, and the code stays until that's settled.
+    static let branchesHidden = true
+
     /// The extensions `channel` offers, in sidebar order: Branches is beta
-    /// only, and Skins is hidden while skins are off.
-    static func available(in channel: LosttyChannel, skinsPaused: Bool = SkinsRuntime.paused) -> [LosttyExtension] {
-        allCases.filter { ($0 != .branches || channel.hasBranches) && ($0 != .skins || !skinsPaused) }
+    /// only and hidden for now, and Skins is hidden while skins are off.
+    static func available(
+        in channel: LosttyChannel, skinsPaused: Bool = SkinsRuntime.paused, branchesHidden: Bool = LosttyExtension.branchesHidden
+    ) -> [LosttyExtension] {
+        allCases.filter {
+            ($0 != .branches || (channel.hasBranches && !branchesHidden)) && ($0 != .skins || !skinsPaused)
+        }
     }
 
     var title: String {
@@ -68,6 +76,9 @@ final class ExtensionSidebarModel: ObservableObject {
     }
     /// The title bar's color (the top pane's background), set by the window.
     @Published var chromeColor: NSColor?
+    /// A canvas card's panes' own background: in the Mockup window style
+    /// its bars are one surface with them. Nil in a window.
+    @Published var cardColor: NSColor?
     /// The bottom bar shows the apps in place of Claude's usage.
     @Published private(set) var showsApps = false
     /// A new window's "what's it for?" question, over everything in it.
@@ -100,10 +111,10 @@ final class ExtensionSidebarModel: ObservableObject {
 
     init(
         branches: BranchesModel? = nil, channel: LosttyChannel = .current, notifications: Bool = true,
-        skinsPaused: Bool = SkinsRuntime.paused
+        skinsPaused: Bool = SkinsRuntime.paused, branchesHidden: Bool = LosttyExtension.branchesHidden
     ) {
         self.branches = branches ?? BranchesModel()
-        available = LosttyExtension.available(in: channel, skinsPaused: skinsPaused)
+        available = LosttyExtension.available(in: channel, skinsPaused: skinsPaused, branchesHidden: branchesHidden)
         showsNotifications = notifications
         tasksWatch = PaneTasks.shared.$lists.combineLatest($focusedSurfaceID)
             .sink { [weak self] lists, pane in

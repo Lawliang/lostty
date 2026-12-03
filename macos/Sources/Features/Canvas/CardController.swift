@@ -91,10 +91,15 @@ final class CardController: BaseTerminalController {
     /// as a window's title bar does: the focused pane's when it borders the
     /// top, else the top-left pane's.
     override func syncAppearance() {
-        sidebar.chromeColor = chromePane.map {
-            LosttyWindowStyle.bar(over: NSColor($0.backgroundColor ?? $0.derivedConfig.backgroundColor).withAlphaComponent(1))
-        }
+        let pane = chromePane.map { NSColor($0.backgroundColor ?? $0.derivedConfig.backgroundColor).withAlphaComponent(1) }
+        paneColor = pane
+        sidebar.cardColor = LosttyWindowStyle.isMockup ? pane : nil
+        sidebar.chromeColor = pane.map { LosttyWindowStyle.bar(over: $0) }
     }
+
+    /// The panes' own background: the Mockup window style's title bar is
+    /// one surface with them.
+    private(set) var paneColor: NSColor?
 
     private var chromePane: Ghostty.SurfaceView? {
         guard let root = surfaceTree.root else { return nil }

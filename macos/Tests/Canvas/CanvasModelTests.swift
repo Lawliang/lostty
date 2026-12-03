@@ -323,6 +323,20 @@ struct CanvasZoomTests {
         #expect(CanvasZoom.contentScale(backing: 1, zoom: 5) == 2)
     }
 
+    @Test func theDotsMoveWithAPanAndHoldStillThroughAZoom() {
+        var pan = CanvasGrid.Pan()
+        #expect(pan.firstDot(origin: CGPoint(x: 10, y: 30), zoom: 1) == CGPoint(x: 12, y: 14))
+        #expect(pan.firstDot(origin: CGPoint(x: 15, y: 30), zoom: 1) == CGPoint(x: 7, y: 14))
+        // A zoom about the pointer moves the origin: the dots stay.
+        #expect(pan.firstDot(origin: CGPoint(x: 400, y: -90), zoom: 0.5) == CGPoint(x: 7, y: 14))
+        // Then a pan at that zoom moves them by what the screen moved.
+        #expect(pan.firstDot(origin: CGPoint(x: 404, y: -90), zoom: 0.5) == CGPoint(x: 5, y: 14))
+        // The view catching up with a zoom scrolls at one zoom: not a pan.
+        #expect(pan.firstDot(origin: CGPoint(x: 300, y: 10), zoom: 0.5, settling: true) == CGPoint(x: 5, y: 14))
+        #expect(pan.firstDot(origin: CGPoint(x: 404, y: -90), zoom: 0.5, settling: true) == CGPoint(x: 5, y: 14))
+        #expect(pan.firstDot(origin: CGPoint(x: 406, y: -90), zoom: 0.5) == CGPoint(x: 4, y: 14))
+    }
+
     @Test func gridDotsMoveWithThePan() {
         #expect(CanvasGrid.firstDot(origin: .zero, zoom: 1) == .zero)
         #expect(CanvasGrid.firstDot(origin: CGPoint(x: 10, y: 30), zoom: 1) == CGPoint(x: 12, y: 14))
