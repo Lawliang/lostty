@@ -1,4 +1,5 @@
 #if os(macOS)
+import Combine
 import Foundation
 
 /// Orca: an agent can open terminals for other agents (`lostty
@@ -7,12 +8,12 @@ import Foundation
 /// another terminal opened is kept with the one that asked, in
 /// `spawned.json` (child pane → parent pane, by UUID).
 @MainActor
-final class SpawnCap {
+final class SpawnCap: ObservableObject {
     static let shared = SpawnCap(url: OrcaData.folder.appendingPathComponent("spawned.json"))
     static let message = "This terminal was opened by another one, so it can't open more. Do it in this terminal instead."
 
     private let url: URL
-    private(set) var parents: [String: String]
+    @Published private(set) var parents: [String: String]
 
     init(url: URL) {
         self.url = url
