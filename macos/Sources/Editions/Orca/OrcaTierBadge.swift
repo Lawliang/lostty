@@ -36,13 +36,13 @@ enum OrcaTier: Equatable {
     }
 }
 
-/// A card's tier, hanging off its top-right corner, tilted: a gold crown
+/// A card's tier, hanging off its top-left corner, tilted: a gold crown
 /// or crossed tools. As big on screen zoomed out as at 100%, like the
 /// status dot; takes no clicks.
 final class OrcaTierBadge: NSView {
-    static let size: CGFloat = 20
+    static let size: CGFloat = 30
     /// How far it tilts, in degrees: toward the corner.
-    static let tilt: CGFloat = -18
+    static let tilt: CGFloat = 18
 
     private weak var card: CardController?
     private var tier: OrcaTier? {
@@ -74,10 +74,10 @@ final class OrcaTierBadge: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     /// Where it goes on a card of `bounds`, at the canvas's zoom: its
-    /// middle a little in from the top-right corner, half over the edge.
+    /// middle a little in from the top-left corner, half over the edge.
     static func frame(in bounds: CGRect, zoom: CGFloat) -> CGRect {
         let side = size * CanvasZoomCompensation.scale(zoom: zoom) * 1.4
-        return CGRect(x: bounds.maxX - side * 0.45, y: -side * 0.58, width: side, height: side)
+        return CGRect(x: bounds.minX - side * 0.55, y: -side * 0.58, width: side, height: side)
     }
 
     override func viewDidMoveToWindow() {

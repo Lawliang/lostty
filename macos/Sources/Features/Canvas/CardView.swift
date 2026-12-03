@@ -29,7 +29,7 @@ final class CardView: NSView, CanvasStacked {
     private let header: CardHeaderView
     private let terminal: CardTerminalHost
     private var handles: [CardEdgeHandle] = []
-    /// Orca: royal or peasant, on the top-right corner.
+    /// Orca: royal or peasant, on the top-left corner.
     private let tier: OrcaTierBadge
     private lazy var ring = CanvasSelectionRing(on: self)
     private var rename: CardRenameOverlay?
