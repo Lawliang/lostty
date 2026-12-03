@@ -351,6 +351,7 @@ final class CanvasGridView: NSView {
 
     /// What the picture was drawn for.
     private var drawn: (size: CGSize, scale: CGFloat)?
+    private var pan = CanvasGrid.Pan()
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -376,9 +377,9 @@ final class CanvasGridView: NSView {
         update()
     }
 
-    /// The canvas panned or zoomed: the picture only moves (the dots keep
-    /// their spacing at every zoom), and is redrawn only for a new size,
-    /// screen or appearance.
+    /// The canvas panned or zoomed: the picture moves with a pan and holds
+    /// still through a zoom (the dots keep their spacing at every zoom),
+    /// and is redrawn only for a new size, screen or appearance.
     func update() {
         guard let scrollView, bounds.width > 0, bounds.height > 0 else { return }
         let gap = CanvasGrid.spacing
@@ -395,7 +396,7 @@ final class CanvasGridView: NSView {
             drawn = (size, scale)
         }
         // Each dot sits mid-cell; one row and column of them start off-view.
-        let first = CanvasGrid.firstDot(origin: scrollView.shownRect.origin, zoom: scrollView.shownZoom)
+        let first = pan.firstDot(origin: scrollView.shownRect.origin, zoom: scrollView.shownZoom)
         let top = first.y - gap.height / 2 - gap.height
         dots.position = CGPoint(x: first.x - gap.width / 2 - gap.width,
                                 y: layer?.isGeometryFlipped == true ? top : bounds.height - top - size.height)

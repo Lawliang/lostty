@@ -681,6 +681,27 @@ enum CanvasGrid {
         }
         return CGPoint(x: first(origin.x, spacing.width), y: first(origin.y, spacing.height))
     }
+
+    /// How far the canvas has panned, in screen points: the dots move with
+    /// a pan and hold still through a zoom, which moves the origin too.
+    struct Pan: Equatable {
+        private(set) var travelled: CGPoint?
+        private var last: CGPoint = .zero
+        private var zoom: CGFloat = 1
+
+        /// The first dot's place now the view shows from `origin` at `zoom`.
+        mutating func firstDot(origin: CGPoint, zoom: CGFloat) -> CGPoint {
+            var at = travelled ?? CGPoint(x: origin.x * zoom, y: origin.y * zoom)
+            if travelled != nil, zoom == self.zoom {
+                at.x += (origin.x - last.x) * zoom
+                at.y += (origin.y - last.y) * zoom
+            }
+            travelled = at
+            last = origin
+            self.zoom = zoom
+            return CanvasGrid.firstDot(origin: at, zoom: 1)
+        }
+    }
 }
 
 /// The panes waiting on you (Ready for Response), oldest first, for Jump
