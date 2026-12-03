@@ -8,13 +8,14 @@ struct ExtensionSidebarModelTests {
     /// A sidebar whose Branches model reads a scripted world.
     private func makeModel(channel: LosttyChannel = .beta) throws -> (ExtensionSidebarModel, BranchesModel) {
         let branches = BranchesModel(env: try FakeBranchesWorld().environment())
-        return (ExtensionSidebarModel(branches: branches, channel: channel, skinsPaused: false), branches)
+        return (ExtensionSidebarModel(branches: branches, channel: channel, skinsPaused: false, branchesHidden: false), branches)
     }
 
     @Test func branchesIsInTheBetaOnly() {
-        #expect(LosttyExtension.available(in: .beta, skinsPaused: false) == [.branches, .skins])
+        #expect(LosttyExtension.available(in: .beta, skinsPaused: false, branchesHidden: false) == [.branches, .skins])
         #expect(LosttyExtension.available(in: .stable, skinsPaused: false) == [.skins])
-        #expect(LosttyExtension.available(in: .beta, skinsPaused: true) == [.branches])
+        #expect(LosttyExtension.available(in: .beta, skinsPaused: true, branchesHidden: false) == [.branches])
+        #expect(LosttyExtension.available(in: .beta, skinsPaused: true).isEmpty)
     }
 
     @Test func stableNeverOpensBranches() throws {

@@ -39,7 +39,8 @@ final class CardHeaderView: NSView {
 
     override func updateLayer() {
         let chrome = card.sidebar.chromeColor ?? .windowBackgroundColor
-        layer?.backgroundColor = chrome.cgColor
+        layer?.backgroundColor = (LosttyWindowStyle.isMockup ? card.paneColor ?? chrome : chrome).cgColor
+        rename.isHidden = LosttyWindowStyle.isMockup
     }
 
     override func layout() {
@@ -75,6 +76,7 @@ final class CardHeaderView: NSView {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = NSMenu()
+        menu.addItem(withTitle: "Rename…", action: #selector(renameCard), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Move to Window", action: #selector(moveToWindow), keyEquivalent: "").target = self
         let awake = menu.addItem(withTitle: "Keep Awake", action: #selector(toggleKeepAwake), keyEquivalent: "")
         awake.target = self
@@ -91,6 +93,10 @@ final class CardHeaderView: NSView {
 
     @objc private func closeCard() {
         card.closeCard()
+    }
+
+    @objc private func renameCard() {
+        card.promptTabTitle()
     }
 
     private var keptAwake: Bool {
@@ -257,8 +263,8 @@ final class CardWindowButtons: NSView {
 /// project pill (its repo and branch, hidden outside a repo), folder icon,
 /// the key of the ticket working in it, its Claude's name, the card's title
 /// (dimmed after a name, and the first to shorten) and room for its rename
-/// pencil (`pencilMoved` places it). The Mockup window style leaves out
-/// the folder and puts the pill after the pencil.
+/// pencil (`pencilMoved` places it). The Mockup window style shows only
+/// the name and title, on the panes' own color.
 struct CardHeaderContent: View {
     static let titleInset: CGFloat = 12
 
@@ -280,7 +286,7 @@ struct CardHeaderContent: View {
     var body: some View {
         HStack(spacing: 6) {
             if style.isMockup {
-                title(size: 13, color: mockupTitleColor)
+                mockupTitle
             } else {
                 title(size: 13, color: .primary.opacity(0.8))
             }
@@ -304,16 +310,37 @@ struct CardHeaderContent: View {
 
     private var mockupTitleColor: Color {
         let skin = sidebar.focusedSurfaceID.flatMap { SkinsRuntime.shared.manager.effectiveSkin($0) }
-        return Color(nsColor: LosttyWindowStyle.titleColor(skin: skin, bar: sidebar.chromeColor ?? .windowBackgroundColor))
+        let bar = card.paneColor ?? sidebar.chromeColor ?? .windowBackgroundColor
+        return Color(nsColor: LosttyWindowStyle.titleColor(skin: skin, bar: bar).withAlphaComponent(1))
+    }
+
+    /// The Mockup window style's: the agent's name and the title, bold, and
+    /// nothing else but a ticket's key.
+    private var mockupTitle: some View {
+        let topic = CardController.topic(title: card.title, claim: card.claim, recap: card.titleOverride == nil ? card.recap : nil)
+        return HStack(spacing: 6) {
+            if let key = card.ticketKey {
+                Text(key)
+                    .font(PaneFont.mono(10.5, .semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
+                    .help("Working on \(key)")
+            }
+            Text([card.agentName, topic.isEmpty ? nil : topic].compactMap { $0 }.joined(separator: " · "))
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(mockupTitleColor)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
     }
 
     private func title(size: CGFloat, color: Color) -> some View {
         HStack(spacing: 6) {
-            if !style.isMockup {
-                ProjectPill(model: card.sidebar)
-                    .layoutPriority(1)
-                if let pane = focusedPane { CardFolderIcon(pane: pane).id(ObjectIdentifier(pane)) }
-            }
+            ProjectPill(model: card.sidebar)
+                .layoutPriority(1)
+            if let pane = focusedPane { CardFolderIcon(pane: pane).id(ObjectIdentifier(pane)) }
             if let key = card.ticketKey {
                 Text(key)
                     .font(PaneFont.mono(size - 1.5, .semibold))
@@ -330,17 +357,13 @@ struct CardHeaderContent: View {
                     .fixedSize()
             }
             Text(CardController.topic(title: card.title, claim: card.claim, recap: card.titleOverride == nil ? card.recap : nil))
-                .font(PaneFont.mono(size, card.agentName == nil && !style.isMockup ? .bold : .regular))
+                .font(PaneFont.mono(size, card.agentName == nil ? .bold : .regular))
                 .foregroundStyle(card.agentName == nil ? AnyShapeStyle(color) : AnyShapeStyle(.secondary))
                 .lineLimit(1)
                 .truncationMode(.tail)
             Color.clear
                 .frame(width: CardRenameButton.size, height: CardRenameButton.size)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { pencilMoved($0) }
-            if style.isMockup {
-                ProjectPill(model: card.sidebar)
-                    .layoutPriority(1)
-            }
         }
     }
 
