@@ -57,7 +57,7 @@ struct ClaudeUsageBar: View {
                         .padding(.trailing, ClaudeUsageFit.gap)
                         .transition(.opacity)
                 }
-                appsButton
+                if !model.available.isEmpty { appsButton }
             }
             .padding(.leading, ClaudeUsageFit.leading)
             .padding(.trailing, 8)
