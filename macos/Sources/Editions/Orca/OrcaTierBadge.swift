@@ -35,17 +35,24 @@ final class OrcaTierBadge: NSView {
             guard tier != oldValue else { return }
             toolTip = tier?.word
             setAccessibilityLabel(tier?.word)
-            needsDisplay = true
+            showArt()
         }
     }
     private var hat = OrcaHat.straw {
-        didSet { if hat != oldValue { needsDisplay = true } }
+        didSet { if hat != oldValue { showArt() } }
     }
     private var watch: AnyCancellable?
+    /// The badge as a picture drawn once: AppKit draws a view only once
+    /// it's in view, and a pinch moves the canvas as a picture, so a drawn
+    /// badge would come in late after zooming out.
+    private let art = CALayer()
 
     init(card: CardController) {
         self.card = card
         super.init(frame: .zero)
+        wantsLayer = true
+        art.contentsGravity = .resizeAspect
+        layer?.addSublayer(art)
         setAccessibilityRole(.image)
         watch = SpawnCap.shared.$parents.sink { [weak self] parents in
             DispatchQueue.main.async { self?.refresh(parents) }
@@ -85,17 +92,51 @@ final class OrcaTierBadge: NSView {
         }
     }
 
-    override func draw(_ dirtyRect: NSRect) {
-        guard let tier, let context = NSGraphicsContext.current?.cgContext else { return }
-        context.saveGState()
-        context.translateBy(x: bounds.midX, y: bounds.midY)
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        art.frame = bounds
+        CATransaction.commit()
+    }
+
+    private func showArt() {
+        art.contents = tier.map { Self.picture($0, hat: $0 == .peasant ? hat : .straw) }
+    }
+
+    /// Pictures already drawn, by tier and hat.
+    private static var pictures: [String: CGImage] = [:]
+    /// Pixels per point: sharp up to the canvas's closest zoom on a Retina
+    /// screen.
+    private static let pixels: CGFloat = 2 * CanvasZoom.maximum
+
+    private static func picture(_ tier: OrcaTier, hat: OrcaHat) -> CGImage? {
+        let key = "\(tier)-\(hat)"
+        if let picture = pictures[key] { return picture }
+        let side = frame(in: .zero).width
+        let pixelSide = Int((side * pixels).rounded(.up))
+        guard let context = CGContext(
+            data: nil, width: pixelSide, height: pixelSide, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        // y down, like the drawings.
+        context.translateBy(x: 0, y: CGFloat(pixelSide))
+        context.scaleBy(x: pixels, y: -pixels)
+        context.translateBy(x: side / 2, y: side / 2)
         context.rotate(by: OrcaBadgeArt.tilt * .pi / 180)
-        context.scaleBy(x: Self.scale, y: Self.scale)
-        context.setShadow(offset: CGSize(width: 0, height: 2), blur: 4, color: NSColor.black.withAlphaComponent(0.6).cgColor)
+        context.scaleBy(x: scale, y: scale)
+        // A shadow's offset and blur are in pixels, y up.
+        context.setShadow(offset: CGSize(width: 0, height: -2 * pixels), blur: 4 * pixels,
+                          color: NSColor.black.withAlphaComponent(0.6).cgColor)
         context.beginTransparencyLayer(auxiliaryInfo: nil)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         OrcaBadgeArt.draw(tier, hat: hat)
+        NSGraphicsContext.restoreGraphicsState()
         context.endTransparencyLayer()
-        context.restoreGState()
+        let picture = context.makeImage()
+        pictures[key] = picture
+        return picture
     }
 }
 #endif
