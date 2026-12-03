@@ -667,9 +667,9 @@ enum CanvasZoom {
 
 /// The dot grid behind the cards: a dot every `spacing` screen points.
 enum CanvasGrid {
-    /// The dots' spacing on screen, the same at every zoom: the terminal
-    /// reskin's square 22pt grid.
-    static let spacing = CGSize(width: 22, height: 22)
+    /// The dots' spacing on screen, the same at every zoom: a square 18pt
+    /// grid.
+    static let spacing = CGSize(width: 18, height: 18)
 
     /// Where the first dot sits on screen (the view's top-left at 0, 0) when
     /// the view shows the document from `origin` at `zoom`, so dots move
