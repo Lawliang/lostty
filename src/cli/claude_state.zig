@@ -102,7 +102,7 @@ pub fn run(gpa: Allocator) !u8 {
                 const handoff = if (cleared) take(alloc, pane, .start) else null;
                 const brief = zoneBrief(alloc, pane, input);
                 const note: ?[]const u8 = if (brief != null and kind != .claude) zone.no_messaging else null;
-                speakTexts(alloc, kind, "SessionStart", &.{ handoff, brief, note });
+                speakTexts(alloc, kind, "SessionStart", &.{ handoff, brief, note, zone.in_lostty });
                 if (cleared) state = if (handoff != null) .fresh else .cleared;
             }
         },
@@ -235,7 +235,8 @@ fn othersLine(alloc: Allocator, pane: []const u8, input: std.json.Value) ?[]cons
 /// the pane's zone names the target in `detail.denied`, for the app's
 /// notice; the owner's Allow Once for that target lets one through. One
 /// to a sleeping agent names it in `detail.wake`, with the message when it
-/// fits, for the app to wake it and pass the message on.
+/// fits, for the app to wake it and pass the message on. One that goes
+/// names its target in `detail.sent`, for the canvas's trail.
 fn holdMessage(alloc: Allocator, pane: []const u8, input: std.json.Value, detail: *protocol.Detail) void {
     const to = zone.sendTarget(input) orelse return;
     const running = agents(alloc);
@@ -248,7 +249,10 @@ fn holdMessage(alloc: Allocator, pane: []const u8, input: std.json.Value, detail
             return;
         }
     };
-    const asleep = sleep.find(to, sleepers, running) orelse return;
+    const asleep = sleep.find(to, sleepers, running) orelse {
+        if (to.len <= protocol.denied_max) detail.sent = to;
+        return;
+    };
     detail.wake = .{
         .pane = asleep.pane,
         .from = sleep.sender(running, zone.sessionId(input)),

@@ -43,13 +43,10 @@ final class CardView: NSView, CanvasStacked {
         didSet { if mode != oldValue { applyMode() } }
     }
 
-    /// The focused card is the active window: colored buttons, a deeper
-    /// shadow. The others look like inactive windows.
+    /// The focused card is the active window: a deeper shadow. The others
+    /// look like inactive windows.
     var isFocusedCard = false {
-        didSet {
-            needsDisplay = true
-            header.buttons.isActive = isFocusedCard
-        }
+        didSet { needsDisplay = true }
     }
 
     init(card: CardController, canvas: CanvasController) {
@@ -63,7 +60,6 @@ final class CardView: NSView, CanvasStacked {
         addSubview(content)
         content.addSubview(terminal)
         content.addSubview(header)
-        header.buttons.isActive = false
         for edges in CanvasModel.handleEdges {
             let handle = CardEdgeHandle(edges: edges, id: card.id, canvas: canvas) { [weak card] in card?.holdGrids($0) }
             handles.append(handle)
@@ -73,7 +69,6 @@ final class CardView: NSView, CanvasStacked {
         chrome = card.sidebar.$chromeColor.sink { [weak self] color in
             self?.appearance = color.map { NSAppearance(named: $0.isLightColor ? .aqua : .darkAqua) } ?? nil
             self?.header.needsDisplay = true
-            self?.header.buttons.needsDisplay = true
             self?.needsDisplay = true
             self?.needsLayout = true
             // Behind the panes: fills any sliver a held or zoomed grid leaves.
