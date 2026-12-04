@@ -15,36 +15,20 @@ struct ReadyAnimationTests {
         #expect(faded.prompt == 0)
     }
 
-    @Test func thenThePromptFadesInWithTheCursorBeforeTyping() {
-        let t = ReadyAnimation.overlayFade + ReadyAnimation.promptFade
-        let frame = ReadyAnimation.frame(at: t, reduceMotion: false)
-        #expect(frame.prompt == 1)
-        #expect(frame.typed == 0)
-        #expect(!frame.typing)
-        // The cursor blinks beside the prompt while it waits.
-        let a = ReadyAnimation.cursorOn(at: t + 0.01, reduceMotion: false)
-        let b = ReadyAnimation.cursorOn(at: t + 0.01 + ReadyAnimation.blinkHalfPeriod, reduceMotion: false)
-        #expect(a != b)
-    }
-
-    @Test func thenTheTextTypesQuicklyWithASolidCursor() {
+    @Test func thenTheTextFadesInAsItTypesQuickly() {
         let mid = ReadyAnimation.typingStart + ReadyAnimation.perCharacter * 5.5
         let frame = ReadyAnimation.frame(at: mid, reduceMotion: false)
         #expect(frame.typed == 6)
         #expect(frame.typing)
-        #expect(ReadyAnimation.cursorOn(at: mid, reduceMotion: false))
+        #expect(frame.prompt > 0)
         // The whole line types in well under a second.
         #expect(ReadyAnimation.perCharacter * Double(n) < 0.8)
     }
 
-    @Test func endsWithTheFullTextAndABlinkingCursor() {
-        let end = ReadyAnimation.typingStart + ReadyAnimation.perCharacter * Double(n) + 0.01
+    @Test func endsWithTheFullText() {
+        let end = ReadyAnimation.typingStart + ReadyAnimation.perCharacter * Double(n) + ReadyAnimation.promptFade
         let frame = ReadyAnimation.frame(at: end, reduceMotion: false)
-        #expect(frame.typed == n)
-        #expect(!frame.typing)
-        let later = end + 5
-        #expect(ReadyAnimation.cursorOn(at: later, reduceMotion: false)
-                != ReadyAnimation.cursorOn(at: later + ReadyAnimation.blinkHalfPeriod, reduceMotion: false))
+        #expect(frame == ReadyAnimation.Frame(overlay: 1, prompt: 1, typed: n, typing: false))
     }
 
     @Test func settledFrameIsTheFinishedLine() {
@@ -52,11 +36,13 @@ struct ReadyAnimationTests {
         #expect(frame == ReadyAnimation.Frame(overlay: 1, prompt: 1, typed: n, typing: false))
     }
 
-    @Test func reduceMotionShowsEverythingAtOnceWithASteadyCursor() {
+    @Test func reduceMotionShowsEverythingAtOnce() {
         let frame = ReadyAnimation.frame(at: 0, reduceMotion: true)
         #expect(frame == ReadyAnimation.Frame(overlay: 1, prompt: 1, typed: n, typing: false))
-        #expect(ReadyAnimation.cursorOn(at: 0.3, reduceMotion: true))
-        #expect(ReadyAnimation.cursorOn(at: 0.9, reduceMotion: true))
+    }
+
+    @Test func theLineIsMuchSmallerThanTheTerminalsText() {
+        #expect(ClaudeReadyOverlay.fontSize(cellHeight: 24) == 12)
     }
 }
 #endif
