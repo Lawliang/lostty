@@ -11,14 +11,12 @@ struct SleepVeil: View {
     /// The pane's cell size in points, to match the terminal's text size.
     let cellSize: CGSize
     @ObservedObject private var sleep = PaneSleep.shared
-    @ObservedObject private var skins = SkinsRuntime.shared.manager
 
     var body: some View {
         if sleep.isVeiled(surfaceID) {
             ReadyLine(
                 text: Self.text,
-                fontSize: ClaudeReadyOverlay.fontSize(cellHeight: cellSize.height),
-                accent: ClaudeReadyOverlay.accent(for: skins.effectiveSkin(surfaceID)))
+                fontSize: ClaudeReadyOverlay.fontSize(cellHeight: cellSize.height))
                 .allowsHitTesting(false)
         }
     }

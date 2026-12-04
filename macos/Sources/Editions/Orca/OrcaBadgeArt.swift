@@ -25,11 +25,24 @@ enum OrcaBadgeArt {
         switch tier {
         case .royal: crown()
         case .peasant:
+            let seat = seat(hat)
+            NSGraphicsContext.current?.cgContext.translateBy(x: seat.x, y: seat.y)
             switch hat {
             case .straw: strawHat()
             case .cap: woolCap()
             case .flat: flatCap()
             }
+            NSGraphicsContext.current?.cgContext.translateBy(x: -seat.x, y: -seat.y)
+        }
+    }
+
+    /// How far a hat moves so it's centred and its brim's bottom lines up
+    /// with the crown's band, which rests on the corner.
+    static func seat(_ hat: OrcaHat) -> CGPoint {
+        switch hat {
+        case .straw: CGPoint(x: 0, y: 3.75)
+        case .cap: CGPoint(x: -4, y: 2)
+        case .flat: CGPoint(x: -4, y: 8)
         }
     }
 
