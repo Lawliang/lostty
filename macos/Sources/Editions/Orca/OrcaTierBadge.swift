@@ -23,7 +23,7 @@ enum OrcaTier: Equatable {
 }
 
 /// A card's tier, hung on its top-right corner, tipped: a jewelled crown,
-/// or a peasant's hat (`OrcaHats`). Part of the card: it zooms with it.
+/// or a peasant's wool cap. Part of the card: it zooms with it.
 /// Takes no clicks.
 final class OrcaTierBadge: NSView {
     /// The drawings' scale: about 36 points wide.
@@ -37,9 +37,6 @@ final class OrcaTierBadge: NSView {
             setAccessibilityLabel(tier?.word)
             showArt()
         }
-    }
-    private var hat = OrcaHat.straw {
-        didSet { if hat != oldValue { showArt() } }
     }
     private var watch: AnyCancellable?
     /// The badge as a picture drawn once: AppKit draws a view only once
@@ -87,11 +84,7 @@ final class OrcaTierBadge: NSView {
     }
 
     private func refresh(_ parents: [String: String]) {
-        let panes = card?.surfaceTree.map(\.id) ?? []
-        tier = card.map { _ in OrcaTier.of(panes, parents: parents) }
-        if let helper = panes.first(where: { parents[$0.uuidString] != nil }) {
-            hat = OrcaHats.shared.hat(for: helper.uuidString)
-        }
+        tier = card.map { OrcaTier.of($0.surfaceTree.map(\.id), parents: parents) }
     }
 
     override func layout() {
@@ -103,18 +96,17 @@ final class OrcaTierBadge: NSView {
     }
 
     private func showArt() {
-        art.contents = tier.map { Self.picture($0, hat: $0 == .peasant ? hat : .straw) }
+        art.contents = tier.map(Self.picture)
     }
 
-    /// Pictures already drawn, by tier and hat.
-    private static var pictures: [String: CGImage] = [:]
+    /// Pictures already drawn, by tier.
+    private static var pictures: [OrcaTier: CGImage] = [:]
     /// Pixels per point: sharp up to the canvas's closest zoom on a Retina
     /// screen.
     private static let pixels: CGFloat = 2 * CanvasZoom.maximum
 
-    private static func picture(_ tier: OrcaTier, hat: OrcaHat) -> CGImage? {
-        let key = "\(tier)-\(hat)"
-        if let picture = pictures[key] { return picture }
+    private static func picture(_ tier: OrcaTier) -> CGImage? {
+        if let picture = pictures[tier] { return picture }
         let side = frame(in: .zero).width
         let pixelSide = Int((side * pixels).rounded(.up))
         guard let context = CGContext(
@@ -133,11 +125,11 @@ final class OrcaTierBadge: NSView {
         context.beginTransparencyLayer(auxiliaryInfo: nil)
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
-        OrcaBadgeArt.draw(tier, hat: hat)
+        OrcaBadgeArt.draw(tier)
         NSGraphicsContext.restoreGraphicsState()
         context.endTransparencyLayer()
         let picture = context.makeImage()
-        pictures[key] = picture
+        pictures[tier] = picture
         return picture
     }
 }

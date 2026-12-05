@@ -78,10 +78,8 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
 - **Royal and peasant cards.** A card you opened (⌘T, ⌘N, a new card)
   wears a jewelled gold crown, tipped so it hangs on its top-right corner:
   it's royal. A card another terminal opened (or a race) wears a
-  peasant's hat the same way: it's a peasant, and can't open more. Each
-  new peasant gets the next of three hats (straw hat, wool cap, flat
-  cap), shuffled, so all three come round before any repeats, and keeps
-  it. Hover the badge to read which.
+  peasant's brown wool cap the same way: it's a peasant, and can't open
+  more. Hover the badge to read which.
 - **Who works for whom.** A thin line runs from the side of each royal
   card that faces a card it opened, in the colour of the royal card's
   zone, fading toward the helper. It stays faint until you click into

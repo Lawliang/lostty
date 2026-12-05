@@ -89,14 +89,5 @@ struct OrcaLaunchTests {
         #expect(below.start == CGPoint(x: 200, y: 300))
         #expect(below.end == CGPoint(x: 220, y: 400))
     }
-
-    @MainActor @Test func eachNewPeasantGetsTheNextHatAndKeepsIt() throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("hats-\(UUID()).json")
-        defer { try? FileManager.default.removeItem(at: url) }
-        let hats = OrcaHats(url: url) { $0 }
-        #expect(["a", "b", "c", "d"].map(hats.hat(for:)) == [.straw, .cap, .flat, .straw])
-        #expect(hats.hat(for: "b") == .cap)
-        #expect(OrcaHats(url: url) { $0 }.hat(for: "c") == .flat)
-    }
 }
 #endif

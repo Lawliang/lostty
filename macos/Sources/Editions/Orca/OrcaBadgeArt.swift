@@ -2,7 +2,7 @@
 import AppKit
 
 /// Orca: the tier badges' drawings, in units about 60 wide round (0, 0),
-/// y down: the jewelled crown and the three peasant hats. Each hangs on the
+/// y down: the jewelled crown and the peasant's wool cap. Each hangs on the
 /// card's top-right corner the same way, tipped, its band or brim on it.
 enum OrcaBadgeArt {
     /// From the corner to the drawing's middle, and its tilt, in degrees.
@@ -16,33 +16,14 @@ enum OrcaBadgeArt {
 
     private static let gold = NSGradient(colors: [rgb(0xFFE08A), rgb(0xF7C238), rgb(0xC9921A)],
                                          atLocations: [0, 0.55, 1], colorSpace: .sRGB)
-    private static let straw = NSGradient(starting: rgb(0xECD08E), ending: rgb(0xC49A4C))
     private static let wool = NSGradient(starting: rgb(0xA5835F), ending: rgb(0x6F533B))
 
-    /// Draws `tier` (and a peasant's `hat`) in the current context, already
-    /// moved to the drawing's middle and turned.
-    static func draw(_ tier: OrcaTier, hat: OrcaHat) {
+    /// Draws `tier` in the current context, already moved to the drawing's
+    /// middle and turned.
+    static func draw(_ tier: OrcaTier) {
         switch tier {
         case .royal: crown()
-        case .peasant:
-            let seat = seat(hat)
-            NSGraphicsContext.current?.cgContext.translateBy(x: seat.x, y: seat.y)
-            switch hat {
-            case .straw: strawHat()
-            case .cap: woolCap()
-            case .flat: flatCap()
-            }
-            NSGraphicsContext.current?.cgContext.translateBy(x: -seat.x, y: -seat.y)
-        }
-    }
-
-    /// How far a hat moves so it's centred and its brim's bottom lines up
-    /// with the crown's band, which rests on the corner.
-    static func seat(_ hat: OrcaHat) -> CGPoint {
-        switch hat {
-        case .straw: CGPoint(x: 0, y: 3.75)
-        case .cap: CGPoint(x: -4, y: 2)
-        case .flat: CGPoint(x: -4, y: 8)
+        case .peasant: woolCap()
         }
     }
 
@@ -80,25 +61,11 @@ enum OrcaBadgeArt {
         for (x, y): (CGFloat, CGFloat) in [(-30, -13), (-7, -19), (7, -19), (30, -13)] { fill(circle(x, y, 3), rgb(0xFFE08A)) }
     }
 
-    private static func strawHat() {
-        fill(NSBezierPath(ovalIn: CGRect(x: -34, y: -1, width: 68, height: 18)), straw)
-        stroke(NSBezierPath(ovalIn: CGRect(x: -34, y: -2, width: 68, height: 16)), rgb(0xA9813D, 0.6), 1.2)
-        fill(path("M-18 6 C-18 -16 -10 -22 0 -22 C10 -22 18 -16 18 6 Z"), straw)
-        fill(path("M-18 0 Q0 5 18 0 L18 6 Q0 11 -18 6 Z"), rgb(0x7A4F2A))
-        stroke(path("M-12 -12 Q0 -16 12 -12 M-15 -5 Q0 -9 15 -5"), rgb(0xB58B45, 0.7), 1.2)
-    }
-
+    /// Centred, its brim's bottom level with the crown's band.
     private static func woolCap() {
-        fill(path("M-24 10 C-26 -10 -12 -24 6 -22 C20 -20 30 -8 34 6 C36 14 30 18 26 12 C22 4 18 -2 12 -4 C16 4 18 10 18 10 Z"),
+        fill(path("M-28 12 C-30 -8 -16 -22 2 -20 C16 -18 26 -6 30 8 C32 16 26 20 22 14 C18 6 14 0 8 -2 C12 6 14 12 14 12 Z"),
              wool, angle: 45)
-        fill(path("M-26 8 Q0 16 20 10 L20 16 Q0 22 -26 14 Z"), rgb(0x5A412D))
-    }
-
-    private static func flatCap() {
-        fill(path("M-26 6 C-26 -10 -12 -18 4 -18 C20 -18 28 -10 28 -2 C28 4 22 6 14 6 Z"), rgb(0x7D756B))
-        fill(path("M-6 6 C4 2 22 2 34 8 C30 14 10 14 -6 10 Z"), rgb(0x5F584F))
-        stroke(path("M-24 0 L26 -4 M-20 -8 L22 -10"), rgb(0x968D81, 0.55), 1.2)
-        fill(circle(2, -18, 2.6), rgb(0x5F584F))
+        fill(path("M-30 10 Q-4 18 16 12 L16 18 Q-4 24 -30 16 Z"), rgb(0x5A412D))
     }
 
     /// An SVG path of absolute M, L, H, V, Q, C and Z commands.
