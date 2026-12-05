@@ -16,6 +16,9 @@ import Combine
 /// card moving redraws only its own lines and the compositor zooms them.
 final class OrcaKinLines: NSView {
     /// From a card's edge to its ring, on screen.
+    /// The active ring's depth on its card's layer: over the card's own
+    /// views, under its tier badge.
+    static let ringDepth: CGFloat = 999
     static let ringGap: CGFloat = 3
     /// The helper's end, lit and at rest.
     static let fadeLit: CGFloat = 0.3
@@ -237,7 +240,7 @@ final class OrcaKinLines: NSView {
         }
         if ring.superlayer !== layer {
             ring.removeFromSuperlayer()
-            ring.zPosition = 999
+            ring.zPosition = Self.ringDepth
             layer.addSublayer(ring)
         }
         let radius = CardView.cornerRadius + gap

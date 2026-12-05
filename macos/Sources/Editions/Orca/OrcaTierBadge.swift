@@ -51,6 +51,8 @@ final class OrcaTierBadge: NSView {
         self.card = card
         super.init(frame: .zero)
         wantsLayer = true
+        // Over the active card's ring (OrcaKinLines.ringDepth).
+        layer?.zPosition = OrcaKinLines.ringDepth + 1
         art.contentsGravity = .resizeAspect
         layer?.addSublayer(art)
         setAccessibilityRole(.image)
