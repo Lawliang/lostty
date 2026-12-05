@@ -293,8 +293,12 @@ struct CardHeaderContent: View {
         hookAgent ?? (CardController.titleIsClaude(card.title) ? .claude : nil)
     }
 
+    /// A sleeping pane's Claude has quit, but the card is still its: only
+    /// Claude sleeps.
     private func readAgent() {
-        let seen = sidebar.focusedSurfaceID.flatMap { PaneAgentModels.shared.agents[$0] }
+        let seen = sidebar.focusedSurfaceID.flatMap { pane in
+            PaneAgentModels.shared.agents[pane] ?? (PaneSleep.shared.phase(pane) != nil ? .claude : nil)
+        }
         if hookAgent != seen { hookAgent = seen }
     }
 
@@ -322,6 +326,7 @@ struct CardHeaderContent: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .coordinateSpace(name: Self.space)
         .onReceive(PaneAgentModels.shared.$agents) { _ in readAgent() }
+        .onReceive(PaneSleep.shared.$phases) { _ in readAgent() }
         .onChange(of: sidebar.focusedSurfaceID) { readAgent() }
     }
 
