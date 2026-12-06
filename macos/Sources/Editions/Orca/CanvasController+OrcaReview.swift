@@ -20,6 +20,8 @@ extension CanvasController {
         item.isEnabled = folder != nil
         menu.insertItem(item, at: 0)
         menu.insertItem(.separator(), at: 1)
+        // Orca: the owner sets a card's tier by hand.
+        if let tier = orcaTierItem(for: card) { menu.insertItem(tier, at: 1) }
     }
 
     func orcaOpenDiff(folder: String, beside card: CardController) {
