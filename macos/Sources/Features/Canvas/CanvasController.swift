@@ -255,6 +255,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             .store(in: &cancellables)
         surface.arrowTargets = { [weak self] in self?.arrowTargets() ?? [] }
         surface.arrows.state.open = { [weak self] pane in self?.goToWaiting(pane) }
+        surface.trailState.open = { [weak self] card in self?.zoom(toCard: card) }
         ClaudeRuntime.shared.$phases
             .map { Set($0.keys) }
             .removeDuplicates()

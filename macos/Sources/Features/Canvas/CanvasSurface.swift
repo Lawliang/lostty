@@ -480,8 +480,8 @@ final class CanvasSurfaceView: NSView {
     private let grid = CanvasGridView(frame: .zero)
     private let notifications = CanvasNotificationsView(rootView: NotificationStackView())
     let arrows = CanvasArrowsView()
-    let trailState = MessageTrailState()
-    private lazy var trail = PassthroughHostingView(rootView: MessageTrailCanvas(state: trailState))
+    let trail = MessageTrailView()
+    var trailState: MessageTrailState { trail.state }
     /// The cards that wait on you, for `arrows`.
     var arrowTargets: () -> [CanvasArrows.Target] = { [] }
     private let zoomState = CanvasZoomMeterState()
@@ -592,6 +592,7 @@ final class CanvasSurfaceView: NSView {
     func floats(at point: NSPoint) -> Bool {
         addMenu.covers(point) || selectionBar.covers(point) || dock.covers(point)
             || arrows.hitTest(convert(point, from: nil)) != nil
+            || trail.hitTest(convert(point, from: nil)) != nil
             || notifications.hitTest(convert(point, from: nil)) != nil
             || scrollView.document.hitTest(scrollView.contentView.convert(point, from: nil))?
                 .isDescendant(of: zones.labels) == true

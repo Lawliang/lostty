@@ -457,6 +457,10 @@ class AppDelegate: NSObject,
             if ProcessInfo.processInfo.environment["LOSTTY_DEBUG_ZONE"] != nil, let card = canvas.model.cards.first {
                 canvas.addZone(card.frame.insetBy(dx: -60, dy: -80), parent: nil)
             }
+            // LOSTTY_DEBUG_FAR=1 moves the first card far to the right, off screen.
+            if ProcessInfo.processInfo.environment["LOSTTY_DEBUG_FAR"] != nil, let card = canvas.model.cards.first {
+                canvas.setFrame(card.frame.offsetBy(dx: 3000, dy: 0), of: card.id)
+            }
         }
         #endif
         if AgentCoordination.isOn {
