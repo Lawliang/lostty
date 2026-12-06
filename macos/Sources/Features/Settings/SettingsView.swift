@@ -18,6 +18,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             Form {
                 TerminalFontSection(font: font)
+                QuickMessagesSection()
                 if observesTurns {
                     Section("Turn summaries") {
                         Toggle("Summarize turns in the background", isOn: $observer.background)
@@ -90,6 +91,27 @@ struct SettingsView: View {
 
 /// Font, size and line spacing for every terminal, and so for Claude Code
 /// and the other agents that run in one.
+/// F1–F9: a message typed into the focused terminal, then Return.
+private struct QuickMessagesSection: View {
+    @ObservedObject private var quick = QuickMessagesPreferences.shared
+
+    var body: some View {
+        Section("Quick messages") {
+            ForEach(QuickMessagesConfig.keys, id: \.self) { key in
+                TextField(key.uppercased(), text: Binding(
+                    get: { quick.messages[key] ?? "" },
+                    set: { quick.set(key, $0) }), prompt: Text("Nothing"))
+            }
+            Text("Press the key in a terminal to type its message and press Return.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if let error = quick.error {
+                Text(error).font(.caption).foregroundStyle(.red)
+            }
+        }
+    }
+}
+
 private struct TerminalFontSection: View {
     @ObservedObject var font: TerminalFontPreferences
     @State private var installed: [String] = []

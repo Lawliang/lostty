@@ -4,7 +4,7 @@ const session = @import("../../tmux/session.zig");
 const launch = @import("../../tmux_launch.zig");
 
 pub const usage =
-    \\usage: lostty +open-terminal <folder> [--branch <name>] [--agent claude|codex|none]
+    \\usage: lostty +open-terminal <folder> [--branch <name>] [--agent claude|codex|agy|none]
     \\         [--model <model>] [--permission ask|edits|auto|full] [--prompt-file <file>]
     \\
 ;
@@ -73,8 +73,11 @@ pub fn parse(args: []const []const u8) ?Args {
     if (values[1]) |agent| {
         if (std.mem.eql(u8, agent, "none")) {
             result.agent = null;
-        } else if (std.mem.eql(u8, agent, "claude") or std.mem.eql(u8, agent, "codex")) {
+        } else if (std.mem.eql(u8, agent, "claude") or std.mem.eql(u8, agent, "codex") or std.mem.eql(u8, agent, "agy")) {
             result.agent = agent;
+        } else if (std.mem.eql(u8, agent, "gemini")) {
+            // Gemini runs as the Antigravity CLI, `agy`.
+            result.agent = "agy";
         } else return null;
     }
     result.model = values[2];
@@ -223,7 +226,9 @@ test "open-terminal: arguments" {
 
     try testing.expect(parse(&.{}) == null);
     try testing.expect(parse(&.{ "a", "b" }) == null);
-    try testing.expect(parse(&.{ ".", "--agent", "gemini" }) == null);
+    try testing.expectEqualStrings("agy", parse(&.{ ".", "--agent", "agy" }).?.agent.?);
+    try testing.expectEqualStrings("agy", parse(&.{ ".", "--agent", "gemini" }).?.agent.?);
+    try testing.expect(parse(&.{ ".", "--agent", "cursor" }) == null);
     try testing.expect(parse(&.{ ".", "--permission", "yolo" }) == null);
     try testing.expect(parse(&.{ ".", "--branch" }) == null);
     try testing.expect(parse(&.{ ".", "--branch=" }) == null);
