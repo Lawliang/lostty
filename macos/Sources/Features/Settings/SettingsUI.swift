@@ -28,6 +28,7 @@ enum SettingsUI {
         }
         // The config file may have been edited by hand since last time.
         TerminalFontPreferences.shared.refresh()
+        QuickMessagesPreferences.shared.refresh()
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
     }

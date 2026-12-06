@@ -140,7 +140,7 @@ final class TerminalFontPreferences: ObservableObject {
     private static let debounce: TimeInterval = 0.25
 
     init(
-        configURL: @escaping () -> URL? = TerminalFontPreferences.ghosttyConfigURL,
+        configURL: @escaping () -> URL? = TerminalFontPreferences.configFileURL,
         reloadConfig: @escaping @MainActor () -> Void = { (NSApp.delegate as? AppDelegate)?.ghostty.reloadConfig() }
     ) {
         self.configURL = configURL
@@ -183,7 +183,7 @@ final class TerminalFontPreferences: ObservableObject {
     }
 
     /// The config file that wins on this Mac (creating it if there is none).
-    private static func ghosttyConfigURL() -> URL? {
+    static func configFileURL() -> URL? {
         let path = Ghostty.AllocatedString(ghostty_config_open_path()).string
         return path.isEmpty ? nil : URL(fileURLWithPath: path)
     }
