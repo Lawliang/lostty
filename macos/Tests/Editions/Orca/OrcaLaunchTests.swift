@@ -53,6 +53,26 @@ struct OrcaLaunchTests {
         #expect(cap.refusal(from: child.uuidString) == nil)
     }
 
+    @MainActor @Test func theOwnerMakesAPeasantRoyalAndARoyalAPeasant() {
+        let url = folder.appendingPathComponent("spawned.json")
+        let cap = SpawnCap(url: url)
+        let king = UUID(), worker = UUID(), stranded = UUID(), other = UUID()
+        cap.record(child: worker, parent: king.uuidString, open: [king.uuidString, worker.uuidString])
+        cap.record(child: stranded, parent: UUID().uuidString, open: [worker.uuidString, stranded.uuidString])
+        // A stranded peasant (its royal closed) just goes up.
+        cap.makeRoyal([stranded])
+        #expect(cap.refusal(from: stranded.uuidString) == nil)
+        // A royal made a peasant lets its own peasants go, and serves the one picked.
+        cap.makePeasant([king], of: other)
+        #expect(cap.parents[king.uuidString] == other.uuidString)
+        #expect(cap.parents[worker.uuidString] == nil)
+        #expect(OrcaTier.of([king], parents: cap.parents) == .peasant)
+        #expect(SpawnCap(url: url).parents == cap.parents)
+        // And back up: its link goes.
+        cap.makeRoyal([king])
+        #expect(cap.parents.isEmpty)
+    }
+
     @Test func aCardTheOwnerOpenedIsRoyalAndOneATerminalOpenedIsPeasant() {
         let mine = UUID()
         let spawned = UUID()

@@ -31,6 +31,27 @@ final class SpawnCap: ObservableObject {
         guard let parent else { return }
         parents = parents.filter { open.contains($0.key) }
         parents[child.uuidString] = parent
+        save()
+    }
+
+    /// The owner made a card of `panes` royal: its link to its royal goes,
+    /// so it can open terminals again.
+    func makeRoyal(_ panes: [UUID]) {
+        let ids = Set(panes.map(\.uuidString))
+        parents = parents.filter { !ids.contains($0.key) }
+        save()
+    }
+
+    /// The owner made a card of `panes` a peasant of `royal`'s pane: the
+    /// terminals it opened are let go (royal), and it serves `royal`.
+    func makePeasant(_ panes: [UUID], of royal: UUID) {
+        let ids = Set(panes.map(\.uuidString))
+        parents = parents.filter { !ids.contains($0.value) }
+        for pane in ids { parents[pane] = royal.uuidString }
+        save()
+    }
+
+    private func save() {
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? JSONEncoder().encode(parents).write(to: url, options: .atomic)
     }
