@@ -62,7 +62,7 @@ final class CanvasZoneLayer: NSView {
         for view in views.values { view.updateEdge(zoom: zoom) }
     }
 
-    private var zoom: CGFloat { enclosingScrollView?.magnification ?? 1 }
+    private var zoom: CGFloat { CanvasSelectionRing.shownZoom(of: self) }
 }
 
 /// The zones' labels: the document's second subview, over the zones and
@@ -121,7 +121,7 @@ final class CanvasZoneView: NSView {
     func updateEdge(zoom: CGFloat) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layer?.borderWidth = (isDomain ? 1.5 : 2) / max(zoom, CanvasZoom.minimum)
+        layer?.borderWidth = CanvasSelectionRing.width / zoom
         CATransaction.commit()
     }
 

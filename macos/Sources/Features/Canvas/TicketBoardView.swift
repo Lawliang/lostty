@@ -97,7 +97,7 @@ final class TicketBoardView: NSView, CanvasStacked {
     }
 
     func updateRing() {
-        ring.update(selected: isSelectedCard, in: bounds, zoom: enclosingScrollView?.magnification ?? 1)
+        ring.update(selected: isSelectedCard, in: bounds, zoom: CanvasSelectionRing.shownZoom(of: self))
     }
 
     /// A click on the panel while the canvas is zoomed (see TicketBoardHost)

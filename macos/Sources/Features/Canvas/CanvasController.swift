@@ -118,6 +118,8 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     private var agentNames: [String: String] = [:]
     /// The zoom the terminals last rendered at.
     var settledZoom: CGFloat = 1
+    /// The zoom the hairlines were last sized for.
+    private var hairlineZoom: CGFloat = 0
     var settleWork: DispatchWorkItem?
     /// The glide to a card under way (CanvasController+Glide).
     var glide: CanvasGlide?
@@ -230,7 +232,10 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         surface.addMenu.choseAgent = { [weak self] recipe in self?.newAgent(recipe) }
         NotificationCenter.default.addObserver(
             self, selector: #selector(canvasMoved), name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
-        surface.shownMoved = { [weak self] in self?.updateVisibility() }
+        surface.shownMoved = { [weak self] in
+            self?.updateVisibility()
+            self?.updateHairlines()
+        }
         scrollView.userMoves = { [weak self] in self?.stopGlide(keep: true) }
         scrollView.focusedPane = { [weak self] in self?.focusedCard?.focusedSurface }
         // Focus follows the window's first responder: whichever card holds
@@ -1286,17 +1291,25 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     @objc private func canvasMoved() {
         updateVisibility()
         saveSoon()
+        updateHairlines()
         guard scrollView.magnification != settledZoom else { return }
-        // As thick on screen as the zoom changes.
-        for id in selection { view(id)?.updateRing() }
-        surface.zones.updateEdges()
-        surface.kin.refresh()
         // While the zoom moves the panes keep their pixels (the compositor
         // scales them) and their grid; they re-render once it settles.
         for card in cards {
             for surface in card.surfaceTree where !surface.canvasZoomInFlight { surface.canvasZoomInFlight = true }
         }
         scheduleSettle()
+    }
+
+    /// The zones' edges, the selection rings and the active card's ring:
+    /// as thin on screen at every zoom, mid-pinch too.
+    private func updateHairlines() {
+        let zoom = scrollView.shownZoom
+        guard zoom != hairlineZoom else { return }
+        hairlineZoom = zoom
+        for id in selection { view(id)?.updateRing() }
+        surface.zones.updateEdges()
+        surface.kin.refreshNow()
     }
 
     func center(on point: CGPoint) {
