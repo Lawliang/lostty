@@ -75,7 +75,7 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
 - **Pick the agent.** A new card (⌘T, ⌘N) asks which agent starts in it:
   1 Claude, 2 Codex, 3 Gemini. Return is Claude, Esc is just a shell.
 - **Agents can open agents.** An agent can open another agent's card beside
-  its own, with a first message. Cards opened that way can't open more, so
+  its own (Claude, Codex or Gemini), with a first message. Cards opened that way can't open more, so
   it never snowballs.
 - **Royal and peasant cards.** A card you opened (⌘T, ⌘N, a new card)
   wears a jewelled gold crown, tipped so it hangs on its top-right corner:
