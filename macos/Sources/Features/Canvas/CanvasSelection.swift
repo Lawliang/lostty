@@ -77,6 +77,14 @@ final class CanvasSelectionView: NSView {
 /// it cover it.
 final class CanvasSelectionRing {
     static let width: CGFloat = 1
+
+    /// The zoom `view`'s canvas is drawn at now, mid-pinch too, so a line
+    /// sized by it stays as thin on screen while the zoom moves.
+    @MainActor
+    static func shownZoom(of view: NSView) -> CGFloat {
+        guard let scroll = view.enclosingScrollView else { return 1 }
+        return max((scroll as? CanvasScrollView)?.shownZoom ?? scroll.magnification, CanvasZoom.minimum)
+    }
     private let ring = CALayer()
 
     init(on view: NSView) {
@@ -90,7 +98,7 @@ final class CanvasSelectionRing {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         ring.isHidden = !selected
-        let width = Self.width / max(zoom, CanvasZoom.minimum)
+        let width = Self.width / zoom
         ring.frame = bounds.insetBy(dx: -width, dy: -width)
         ring.borderWidth = width
         ring.cornerRadius = CardView.cornerRadius + width

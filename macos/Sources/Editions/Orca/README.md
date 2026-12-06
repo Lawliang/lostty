@@ -87,9 +87,9 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   zone, fading toward the helper. It stays faint until you click into
   the royal card or one of its helpers; then it lights up and a short
   pulse runs along it. It follows a card while you drag it.
-- **Active card border.** The card you're in has a thin ring just
-  outside it in its zone's colour (grey outside a zone), the same colour
-  as its lines, instead of a white edge.
+- **Active card border.** The card you're in has a thin off-white ring
+  just outside it. It and the zones' edges stay one fine line wide at
+  every zoom, while you pinch too.
 - **Continue keeps settings.** Continue brings agents back with the same
   model and permissions they started with. Codex started by Lostty doesn't
   stall on update or paste prompts.

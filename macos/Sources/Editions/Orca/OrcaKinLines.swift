@@ -25,6 +25,8 @@ final class OrcaKinLines: NSView {
     static let fadeRest: CGFloat = 0.1
     static let restOpacity: Float = 0.5
     /// Outside any zone.
+    /// The focused card's border: off-white, whatever its zone.
+    static let ringColor = LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupText)
     static let noZone = NSColor(srgbRed: 0.6, green: 0.6, blue: 0.62, alpha: 1)
 
     weak var canvas: CanvasController?
@@ -165,7 +167,7 @@ final class OrcaKinLines: NSView {
 
     private func layOut() {
         guard let canvas, let host = layer else { return }
-        let zoom = max(enclosingScrollView?.magnification ?? 1, CanvasZoom.minimum)
+        let zoom = CanvasSelectionRing.shownZoom(of: self)
         let width = CanvasSelectionRing.width / zoom
         let gap = Self.ringGap / zoom
         let cards = canvas.cards.compactMap { card in
@@ -185,7 +187,7 @@ final class OrcaKinLines: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let active = focused.flatMap { id in cards.first { $0.id == id } }
-        layOutRing(on: focused.flatMap { canvas.view($0) as? CardView }, color: active.map { color($0.frame) },
+        layOutRing(on: focused.flatMap { canvas.view($0) as? CardView }, color: active.map { _ in Self.ringColor },
                    width: width, gap: gap)
         for child in Set(lines.keys).subtracting(links.map(\.child)) {
             lines.removeValue(forKey: child)?.remove()
@@ -230,8 +232,7 @@ final class OrcaKinLines: NSView {
         for child in started { lines[child].map(pulseOnce) }
     }
 
-    /// The focused card's border, in its zone's colour: the same colour
-    /// and width as a line leaving it. A layer of the card's own, so it's
+    /// The focused card's border, off-white, as wide as a line leaving it. A layer of the card's own, so it's
     /// over the cards behind it and moves with it in a drag.
     private func layOutRing(on card: CardView?, color: NSColor?, width: CGFloat, gap: CGFloat) {
         guard let card, let color, let layer = card.layer else {

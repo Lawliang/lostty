@@ -178,7 +178,7 @@ final class CardView: NSView, CanvasStacked {
     }
 
     func updateRing() {
-        ring.update(selected: isSelectedCard, in: bounds, zoom: enclosingScrollView?.magnification ?? 1)
+        ring.update(selected: isSelectedCard, in: bounds, zoom: CanvasSelectionRing.shownZoom(of: self))
     }
 
     /// A click on the card's SwiftUI controls while the canvas is zoomed
