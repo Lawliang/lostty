@@ -1,14 +1,15 @@
 #if os(macOS)
 import AppKit
+import LosttyRemote
 
 /// ⌘N from a terminal inside a git repo opens the window at once, asking
 /// over it what it's for (`NewWindowPrompt`), since windows in one folder
 /// share its branch (switching it in one switches it in all): continuing
 /// on this branch (the same folder, as before), a new branch in a worktree
-/// of its own, or a new project (starting at home). Outside a repo, ⌘N
-/// just opens the window. On the canvas, ⌘N and ⌘T ask the same over the
-/// new card, and a card outside any repo (a zone with no folder) asks
-/// which project.
+/// of its own, or a new project (starting at home). On the canvas, ⌘N and
+/// ⌘T ask the same over the new card, and a card outside any repo (a zone
+/// with no folder) asks which project. Every new window or card then asks
+/// which agent starts in it.
 @MainActor
 enum NewWindowChoice {
     static func newWindow(_ ghostty: Ghostty.App, config: Ghostty.SurfaceConfiguration?) {
@@ -40,23 +41,20 @@ enum NewWindowChoice {
         worktreeAtOnce: Bool = false, takesKeys: @escaping () -> Bool = { true }
     ) {
         let repo = zoneRepo ?? config?.workingDirectory.flatMap(NewWindowRepo.read(pwd:))
-        guard repo != nil || projects != nil, let window = controller.window else { return }
+        guard let window = controller.window else { return }
         sidebar.newWindowPrompt = NewWindowPrompt(
             repo: repo, projectsIn: projects, worktreeAtOnce: worktreeAtOnce, window: window, noun: noun,
             takesKeys: takesKeys
-        ) {
-            [weak controller, weak sidebar] folder in
-            let worktree = sidebar?.newWindowPrompt?.madeWorktree == true
+        ) { [weak controller, weak sidebar] folder, agent in
             sidebar?.newWindowPrompt = nil
             guard let controller else { return }
-            if let folder {
-                let surface = restart(controller, in: folder, config: config)
-                // A new worktree is for new work: Claude starts in it.
-                if worktree, let surface, let line = RepoSetup.firstLine(in: folder, command: "claude") {
-                    SessionRestore.type(line, into: surface.id)
-                }
-            } else if let surface = controller.focusedSurface {
-                Ghostty.moveFocus(to: surface)
+            let surface = folder.flatMap { restart(controller, in: $0, config: config) } ?? controller.focusedSurface
+            guard let surface else { return }
+            if folder == nil { Ghostty.moveFocus(to: surface) }
+            // Orca: a new folder's .lostty/setup runs first, then the agent.
+            let command = agent?.commandLine([])
+            if let line = folder.flatMap({ RepoSetup.firstLine(in: $0, command: command) }) ?? command {
+                SessionRestore.type(line, into: surface.id)
             }
         }
     }

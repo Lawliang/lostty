@@ -72,6 +72,8 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   it needs right away and starts from the latest main. A repo can add a
   `.lostty/setup` script; each new card runs it before the agent starts,
   where you can see it.
+- **Pick the agent.** A new card (⌘T, ⌘N) asks which agent starts in it:
+  1 Claude, 2 Codex, 3 Gemini. Return is Claude, Esc is just a shell.
 - **Agents can open agents.** An agent can open another agent's card beside
   its own, with a first message. Cards opened that way can't open more, so
   it never snowballs.
