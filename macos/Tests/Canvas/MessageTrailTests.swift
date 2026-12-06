@@ -1,4 +1,6 @@
 #if os(macOS)
+import AppKit
+import SwiftUI
 import Foundation
 import Testing
 @testable import Lostty
@@ -53,6 +55,19 @@ struct MessageTrailTests {
         #expect(landed.first?.name == "wt-41")
         #expect((landed.first?.center.x ?? 0) <= size.width - MessageTrail.tagSize.width / 2)
         #expect(tags(MessageTrail.travel + MessageTrail.tagLife + 0.1).isEmpty)
+    }
+
+    @Test @MainActor func clicksPassThroughButOnATag() {
+        let container = NSView(frame: CGRect(x: 0, y: 0, width: 1000, height: 600))
+        let view = MessageTrailView()
+        view.frame = container.bounds
+        container.addSubview(view)
+        view.state.tagFrames = [CGRect(x: 700, y: 100, width: 240, height: 40)]
+        let onTag = CGPoint(x: 800, y: 480)
+        let below = CGPoint(x: 800, y: 120)
+        #expect(view.isOnTag(onTag))
+        #expect(!view.isOnTag(below))
+        #expect(view.hitTest(below) == nil)
     }
 
     @Test func aSentMessageNamesItsTarget() {

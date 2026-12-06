@@ -171,10 +171,6 @@ struct MessageTrailTag: View {
         .overlay(Capsule().strokeBorder(Self.cyan, lineWidth: 1.5))
         .shadow(color: Self.cyan.opacity(0.55), radius: 10)
         .contentShape(Capsule())
-        .help("Go to \(name)")
-        .accessibilityElement()
-        .accessibilityLabel("Message sent to \(name). Go to it.")
-        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -197,13 +193,17 @@ struct MessageTrailCanvas: View {
                     }
                     .allowsHitTesting(false)
                     ForEach(tags(at: timeline.date, size: geometry.size)) { tag in
-                        MessageTrailTag(name: tag.name)
-                            .opacity(tag.opacity)
-                            .position(tag.center)
-                            .onTapGesture {
-                                state.open(tag.card)
-                                state.end(tag.id)
-                            }
+                        Button {
+                            state.open(tag.card)
+                            state.end(tag.id)
+                        } label: {
+                            MessageTrailTag(name: tag.name)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Go to \(tag.name)")
+                        .accessibilityLabel("Message sent to \(tag.name). Go to it.")
+                        .opacity(tag.opacity)
+                        .position(tag.center)
                     }
                 }
             }
@@ -316,9 +316,14 @@ final class MessageTrailView: NSHostingView<MessageTrailCanvas> {
     required init(rootView: MessageTrailCanvas) { fatalError("init(rootView:) is not supported") }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
+        isOnTag(point) ? super.hitTest(point) : nil
+    }
+
+    /// Whether `point` (in the superview) is on a tag.
+    func isOnTag(_ point: NSPoint) -> Bool {
         let local = convert(point, from: superview)
         let flipped = CGPoint(x: local.x, y: isFlipped ? local.y : bounds.height - local.y)
-        return state.tagFrames.contains { $0.contains(flipped) } ? super.hitTest(point) : nil
+        return state.tagFrames.contains { $0.contains(flipped) }
     }
 }
 #endif
