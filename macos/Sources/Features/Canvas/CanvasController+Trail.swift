@@ -14,9 +14,9 @@ extension CanvasController {
         case .agent(let name): cards.first { $0.surfaceTree.contains { self.agentName(of: $0.id) == name } }
         }
         guard let receiver, receiver.id != sender.id, let to = model.card(receiver.id)?.frame else { return }
-        let name: String? = if case .agent(let name) = target { name } else { nil }
+        let name: String = if case .agent(let name) = target { name } else { CanvasModel.noticeTitle(receiver.title) }
         surface.trailState.fire(MessageTrail.Flight(
-            from: from, to: to, name: name, arrives: arrives,
+            from: from, to: to, card: receiver.id, name: name, arrives: arrives,
             still: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))
     }
 }
