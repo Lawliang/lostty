@@ -10,9 +10,39 @@ import Foundation
 /// Haiku: rules cut half of them badly.
 @MainActor
 final class RecapTitles {
-    static let shared = RecapTitles()
+    static let shared = RecapTitles(store: RecapTitles.storeURL)
     /// How much of a conversation file's end to look through first.
     nonisolated static let tailBytes = 512 * 1024
+
+    /// Where the titles are kept, so a restart keeps each card's topic:
+    /// its recaps are read again only once its next turn ends.
+    nonisolated static var storeURL: URL? {
+        let id = Bundle.main.bundleIdentifier ?? "com.lawliang.lostty"
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("Lostty/recap-titles-\(id).json")
+    }
+
+    private let store: URL?
+    /// Lostty is quitting: its panes closing don't end their conversations.
+    private var quitting = false
+
+    init(store: URL? = nil) {
+        self.store = store
+        if let store, let data = try? Data(contentsOf: store),
+           let saved = try? JSONDecoder().decode([String: String].self, from: data) {
+            titles = Dictionary(uniqueKeysWithValues: saved.compactMap { key, title in UUID(uuidString: key).map { ($0, title) } })
+        }
+    }
+
+    /// Lostty quits or restarts: the titles stay for the panes it brings back.
+    func quit() { quitting = true }
+
+    private func save() {
+        guard let store, !quitting else { return }
+        let saved = Dictionary(uniqueKeysWithValues: titles.map { ($0.key.uuidString, $0.value) })
+        try? FileManager.default.createDirectory(at: store.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(saved).write(to: store, options: .atomic)
+    }
 
     /// Each pane's title from its conversation's latest recap.
     private(set) var titles: [UUID: String] = [:]
@@ -53,9 +83,10 @@ final class RecapTitles {
 
     /// The pane's conversation ended or the pane closed: its recap is old.
     func forget(_ pane: UUID) {
-        guard let watch = watches.removeValue(forKey: pane) else { return }
-        watch.source.cancel()
+        guard !quitting else { return }
+        watches.removeValue(forKey: pane)?.source.cancel()
         guard titles.removeValue(forKey: pane) != nil else { return }
+        save()
         changed(pane)
     }
 
@@ -83,6 +114,7 @@ final class RecapTitles {
                     watch.titled = read.recap
                     if titles[pane] != title {
                         titles[pane] = title
+                        save()
                         changed(pane)
                     }
                 } else if read.recap.map({ $0 != titled }) == true, kind != .apple, kind != .none {

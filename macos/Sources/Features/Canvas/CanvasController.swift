@@ -875,8 +875,14 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     /// The name of the Claude running in pane `pane`, as its agents call
     /// it, where one runs, or the one sleeping there.
     func agentName(of pane: UUID) -> String? {
-        TmuxOwnership.showing(pane, ownedBy: ProcessInfo.processInfo.processIdentifier, in: tmuxSessions)
-            .lazy.compactMap { self.agentNames[$0.name] }.first ?? PaneSleep.shared.phase(pane)?.agent.name
+        let sessions = TmuxOwnership.showing(pane, ownedBy: ProcessInfo.processInfo.processIdentifier, in: tmuxSessions)
+        if let name = sessions.lazy.compactMap({ self.agentNames[$0.name] }).first ?? PaneSleep.shared.phase(pane)?.agent.name {
+            return name
+        }
+        // Codex and Gemini have no session name of their own: their tmux
+        // session's, as the phone lists it.
+        guard let agent = PaneAgentModels.shared.agents[pane], agent != .claude else { return nil }
+        return sessions.first?.name
     }
 
     /// Reads Claude's session names again, off the main thread; the cards
