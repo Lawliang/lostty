@@ -13,6 +13,8 @@ enum CanvasArrows {
         var frame: CGRect
         var name: String?
         var title: String?
+        /// Its card's zone's color; nil outside every zone.
+        var tint: NSColor?
     }
 
     /// Where a marker sits in the canvas view (points, y down), and the way
@@ -24,6 +26,8 @@ enum CanvasArrows {
         var angle: CGFloat
         var name: String?
         var title: String?
+        /// The zone color of its first card; nil outside every zone.
+        var tint: NSColor?
 
         var id: UUID { panes[0] }
     }
@@ -69,7 +73,7 @@ enum CanvasArrows {
                 markers[near].panes.append(target.pane)
             } else {
                 markers.append(Marker(panes: [target.pane], center: center, angle: atan2(way.dy, way.dx),
-                                      name: target.name, title: target.title))
+                                      name: target.name, title: target.title, tint: target.tint))
             }
         }
         return markers
@@ -139,11 +143,12 @@ struct CanvasArrowsMarkers: View {
 }
 
 /// A tag like the message trail's "Sent to …": the terminal's name and
-/// title on a dark pill with a cyan edge and glow, an arrow pointing at
+/// title on a dark pill with an edge and glow in its zone's color, an arrow pointing at
 /// the card, and a count when it stands for more than one.
 struct CanvasArrowMarker: View {
     let marker: CanvasArrows.Marker
-    private static let cyan = Color(red: 0.157, green: 0.906, blue: 1)
+    /// Its card's zone color, cyan outside every zone.
+    private var ink: Color { Color(nsColor: marker.tint ?? CardArrivalFlash.cyan) }
 
     private var label: String {
         let name = marker.name ?? marker.title ?? "A terminal"
@@ -152,7 +157,7 @@ struct CanvasArrowMarker: View {
 
     var body: some View {
         HStack(spacing: 7) {
-            Image(systemName: "sparkles").font(.system(size: 12, weight: .semibold)).foregroundStyle(Self.cyan)
+            Image(systemName: "sparkles").font(.system(size: 12, weight: .semibold)).foregroundStyle(ink)
             (Text(marker.name ?? marker.title ?? "A terminal").fontWeight(.semibold)
                 + Text(marker.name != nil ? marker.title.map { " · \($0)" } ?? "" : "").foregroundColor(.white.opacity(0.7)))
                 .font(.system(size: 12.5))
@@ -165,21 +170,21 @@ struct CanvasArrowMarker: View {
                     .foregroundStyle(.black)
                     .padding(.horizontal, 5)
                     .frame(minWidth: 18, minHeight: 18)
-                    .background(Capsule().fill(Self.cyan))
+                    .background(Capsule().fill(ink))
             }
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 12)
         .frame(width: CanvasArrows.tag.width, height: CanvasArrows.tag.height)
         .background(Capsule().fill(Color(red: 0.13, green: 0.118, blue: 0.15)))
-        .overlay(Capsule().strokeBorder(Self.cyan, lineWidth: 1.5))
-        .shadow(color: Self.cyan.opacity(0.55), radius: 10)
+        .overlay(Capsule().strokeBorder(ink, lineWidth: 1.5))
+        .shadow(color: ink.opacity(0.55), radius: 10)
         .overlay {
             // Outside the pill, on the side that faces the card.
             CanvasArrowShape()
-                .fill(Self.cyan)
+                .fill(ink)
                 .frame(width: 10, height: 12)
-                .shadow(color: Self.cyan.opacity(0.7), radius: 4)
+                .shadow(color: ink.opacity(0.7), radius: 4)
                 .rotationEffect(.radians(marker.angle))
                 .offset(CanvasArrows.arrowOffset(marker.angle))
         }
@@ -192,13 +197,15 @@ struct CanvasArrowMarker: View {
     }
 }
 
-/// A card reached from its arrow flashes twice in the arrow's look: a
-/// cyan edge with a cyan glow, as thick on screen at any zoom.
+/// A card reached from its arrow flashes twice in the arrow's look: an
+/// edge and glow in its zone's color (cyan outside a zone), as thick on
+/// screen at any zoom.
 enum CardArrivalFlash {
     static let cyan = NSColor(srgbRed: 0.157, green: 0.906, blue: 1, alpha: 1)
 
     @MainActor
-    static func flash(_ card: NSView, zoom: CGFloat) {
+    static func flash(_ card: NSView, zoom: CGFloat, tint: NSColor? = nil) {
+        let color = tint ?? cyan
         guard let host = card.layer else { return }
         let edge = CAShapeLayer()
         let width = 2 / zoom
@@ -206,9 +213,9 @@ enum CardArrivalFlash {
         edge.path = CGPath(roundedRect: card.bounds.insetBy(dx: -width / 2, dy: -width / 2),
                            cornerWidth: radius, cornerHeight: radius, transform: nil)
         edge.fillColor = nil
-        edge.strokeColor = cyan.cgColor
+        edge.strokeColor = color.cgColor
         edge.lineWidth = width
-        edge.shadowColor = cyan.cgColor
+        edge.shadowColor = color.cgColor
         edge.shadowOpacity = 0.9
         edge.shadowRadius = 10 / zoom
         edge.shadowOffset = .zero
