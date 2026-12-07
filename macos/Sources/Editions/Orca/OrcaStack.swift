@@ -216,13 +216,6 @@ struct OrcaStackRowsContent: View {
         }
         let topic = topic(of: pane, royal: royal)
         return HStack(spacing: 8) {
-            // A helper sits under its royal, indented after an └.
-            if !royal {
-                Text("└")
-                    .font(.system(size: 14))
-                    .foregroundStyle(Color(red: 0.353, green: 0.325, blue: 0.4))
-                    .frame(width: 18, alignment: .leading)
-            }
             if let agent = agents.agents[pane.id] ?? CardController.launchedAgent(pane.title) {
                 AgentLogo(agent: agent, size: 20, ink: ink)
             }
@@ -251,7 +244,8 @@ struct OrcaStackRowsContent: View {
             }
             Spacer(minLength: 6)
         }
-        .padding(.leading, CardHeaderContent.titleInset)
+        // A helper sits under its royal, indented.
+        .padding(.leading, CardHeaderContent.titleInset + (royal ? 0 : 26))
         // Clear of the card's dot (OrcaCardDot) on the right.
         .padding(.trailing, 30)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
