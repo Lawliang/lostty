@@ -92,16 +92,23 @@ final class NewTerminalRequests {
         var config = Ghostty.SurfaceConfiguration()
         config.workingDirectory = folder
         if let start = RepoSetup.firstLine(in: folder, command: request.startCommand) { config.initialInput = start + "\n" }
-        let pane: UUID?
+        let made: BaseTerminalController
         if let canvas = CanvasController.shared, let asker = request.from.flatMap(UUID.init(uuidString:)),
            let card = canvas.cards.first(where: { $0.surfaceTree.contains { $0.id == asker } }) {
-            pane = canvas.newCard(beside: card, baseConfig: config, folder: folder).card.surfaceTree.first { _ in true }?.id
+            made = canvas.newCard(beside: card, baseConfig: config, folder: folder).card
         } else {
-            pane = TerminalController.newWindow(ghostty, withBaseConfig: config).surfaceTree.first { _ in true }?.id
+            made = TerminalController.newWindow(ghostty, withBaseConfig: config)
         }
-        guard let pane else {
+        guard let pane = made.surfaceTree.first(where: { _ in true })?.id else {
             return .failed("Couldn't open a window on your Mac.")
         }
+        if let title = request.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
+            made.titleOverride = title
+        }
+        // Its folder from the start: an agent typed in at once may keep
+        // the shell from ever reporting it, and the title bar's branch
+        // reads it.
+        SkinsRuntime.shared.manager.pwdChanged(pane, pwd: folder)
         SpawnCap.shared.record(child: pane, parent: request.from, open: Set(LastSessionStore.openPanes().map(\.uuidString)))
         let session = await Task.detached(priority: .userInitiated) { Self.session(showing: pane) }.value
         return session.map { .made(sessionID: $0) } ?? .failed("The new terminal didn't start on your Mac.")

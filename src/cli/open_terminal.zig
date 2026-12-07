@@ -19,7 +19,7 @@ pub const Options = struct {
 /// a new terminal in a folder, the way the phone does, and starts an agent
 /// in it: `lostty +open-terminal <folder> [--branch <name>] [--agent
 /// claude|codex|agy|none] [--model <model>] [--permission ask|edits|auto|full]
-/// [--prompt-file <file>]`. `--branch` makes the branch in a worktree of
+/// [--prompt-file <file>] [--title <text>]`. `--branch` makes the branch in a worktree of
 /// its own that Lostty cleans up once its work is in main. The prompt
 /// file's text is the agent's first message. Run from a canvas card, the
 /// new terminal opens as a card beside it, in its zone; a terminal opened
