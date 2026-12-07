@@ -31,6 +31,7 @@ struct ClaudeUsageBar: View {
     /// This bar's pane only: observing the monitor would redraw every
     /// card's bar whenever any pane's numbers moved.
     @State private var resources: PaneResources?
+    @State private var showsReadings = false
 
     private var pane: UUID? { model.focusedSurfaceID }
     private var chrome: NSColor { model.cardColor ?? model.chromeColor ?? .windowBackgroundColor }
@@ -147,7 +148,9 @@ struct ClaudeUsageBar: View {
         let full = percent >= 80
         return HStack(spacing: 6) {
             if hasSession {
-                chip(HStack(spacing: 5) {
+                // A click shows every reading, the hidden ones too.
+                Button { showsReadings.toggle() } label: {
+                    chip(HStack(spacing: 5) {
                     ZStack {
                         Circle().stroke(ink.opacity(0.2), lineWidth: 2)
                         Circle().trim(from: 0, to: min(1, percent / 100))
@@ -157,8 +160,11 @@ struct ClaudeUsageBar: View {
                     .frame(width: 11, height: 11)
                     Text(ClaudeUsageFormat.thousands(context?.used ?? 0)).foregroundColor(full ? Self.hot : ink.opacity(0.9))
                         + Text("/" + ClaudeUsageFormat.thousands(context?.compactPoint ?? 0)).foregroundColor(ink.opacity(0.5))
+                })
                 }
-                .help("Context: about \(ClaudeUsageFormat.percent(percent)) of the way to auto-compact"))
+                .buttonStyle(.plain)
+                .help("Context: about \(ClaudeUsageFormat.percent(percent)) of the way to auto-compact")
+                .popover(isPresented: $showsReadings, arrowEdge: .top) { readings(context) }
             }
             if let resources, Self.isHot(resources) {
                 chip(HStack(spacing: 5) {
@@ -171,6 +177,26 @@ struct ClaudeUsageBar: View {
                 .help("CPU and memory used by what runs in this pane"))
             }
         }
+    }
+
+    /// Every reading in full: context, where it compacts, CPU and memory.
+    private func readings(_ context: ClaudeUsageReport.Context?) -> some View {
+        let rows: [(String, String)] = [
+            ("Context", context.map { "\(ClaudeUsageFormat.thousands($0.used)) of \(ClaudeUsageFormat.thousands($0.size))" } ?? "–"),
+            ("Compacts at", context.map { "about \(ClaudeUsageFormat.thousands($0.compactPoint))" } ?? "–"),
+            ("CPU", resources.map { ClaudeUsageFormat.percent($0.cpu) } ?? "–"),
+            ("Memory", resources.map { PaneResourceMath.memory($0.memory) } ?? "–"),
+        ]
+        return Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+            ForEach(rows, id: \.0) { row in
+                GridRow {
+                    Text(row.0).foregroundStyle(.secondary)
+                    Text(row.1)
+                }
+            }
+        }
+        .font(ClaudeUsageFont.font(size: 12))
+        .padding(12)
     }
 
     private func chip(_ content: some View) -> some View {
