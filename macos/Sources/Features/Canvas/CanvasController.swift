@@ -933,6 +933,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             tmuxSessions = sessions
             for card in cards { card.applyTitleToWindow() }
             readAgentNames()
+            readPaneFacts()
             zoneMembershipDidChange()
         }
     }

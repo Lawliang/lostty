@@ -95,6 +95,27 @@ struct RecapTitlesTests {
         #expect(!CardController.titleIsClaude("zsh"))
     }
 
+    @MainActor @Test func anAgentsStartLineTitlesTheCardWithItsName() {
+        let line = #"agy --mode auto -i "$(cat /x/directive.md)""#
+        #expect(CardController.launchedAgent(line) == .agy)
+        #expect(CardController.bareTopic(title: line, claim: nil) == "Gemini")
+        #expect(CardController.bareTopic(title: "codex -m gpt-6", claim: nil) == "Codex")
+        #expect(CardController.bareTopic(title: line, claim: "Photo upload") == "Photo upload")
+        #expect(CardController.launchedAgent("agyle") == nil)
+        #expect(CardController.launchedAgent("claude --resume x") == nil)
+    }
+
+    @Test func aPanesFolderAndAgentComeFromTmux() {
+        let pane = UUID()
+        let out = "\(pane.uuidString)\t42\tantigravity\t/repo/.claude/worktrees/wt-37\n"
+            + "\(UUID().uuidString)\t7\tzsh\t/elsewhere\n\t42\tzsh\t/x\n"
+        #expect(CanvasController.paneFacts(out, ownedBy: 42)
+            == [.init(surface: pane, command: "antigravity", folder: "/repo/.claude/worktrees/wt-37")])
+        #expect(CanvasController.agent(running: "antigravity") == .agy)
+        #expect(CanvasController.agent(running: "codex") == .codex)
+        #expect(CanvasController.agent(running: "zsh") == nil)
+    }
+
     @MainActor @Test func aPaneKeepsTheAgentItsHooksNameUntilItsCommandEnds() {
         let pane = UUID()
         PaneAgentModels.shared.saw(pane, .codex)
