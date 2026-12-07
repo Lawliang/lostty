@@ -33,11 +33,13 @@ public struct NewTerminalRequest: Codable, Equatable, Sendable {
     /// An absolute path on the Mac: the agent starts with this file's text
     /// as its first message.
     public var promptFile: String?
+    /// The card's title, as if renamed; nil: what its agent titles it.
+    public var title: String?
 
     public init(
         folder: String, branch: String? = nil, agent: TerminalAgent?, agentOptions: [String]? = nil,
         model: String? = nil, permission: AgentPermission? = nil, promptFile: String? = nil,
-        from: String? = nil, id: String = NewTerminalRequest.newID()
+        title: String? = nil, from: String? = nil, id: String = NewTerminalRequest.newID()
     ) {
         self.id = id
         self.folder = folder
@@ -47,6 +49,7 @@ public struct NewTerminalRequest: Codable, Equatable, Sendable {
         self.model = model
         self.permission = permission
         self.promptFile = promptFile
+        self.title = title
         self.from = from
     }
 

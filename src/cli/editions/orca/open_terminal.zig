@@ -5,7 +5,7 @@ const launch = @import("../../tmux_launch.zig");
 
 pub const usage =
     \\usage: lostty +open-terminal <folder> [--branch <name>] [--agent claude|codex|agy|none]
-    \\         [--model <model>] [--permission ask|edits|auto|full] [--prompt-file <file>]
+    \\         [--model <model>] [--permission ask|edits|auto|full] [--prompt-file <file>] [--title <text>]
     \\
 ;
 
@@ -22,6 +22,8 @@ pub const Args = struct {
     model: ?[]const u8 = null,
     permission: ?[]const u8 = null,
     prompt_file: ?[]const u8 = null,
+    /// The card's title, as if the owner renamed it.
+    title: ?[]const u8 = null,
 };
 
 /// The app's `NewTerminalRequest` (macos/LosttyRemote NewTerminal.swift),
@@ -34,10 +36,11 @@ pub const Request = struct {
     model: ?[]const u8 = null,
     permission: ?[]const u8 = null,
     promptFile: ?[]const u8 = null,
+    title: ?[]const u8 = null,
     from: ?[]const u8 = null,
 };
 
-const flags = [_][]const u8{ "--branch", "--agent", "--model", "--permission", "--prompt-file" };
+const flags = [_][]const u8{ "--branch", "--agent", "--model", "--permission", "--prompt-file", "--title" };
 
 /// The arguments after `+open-terminal`, or null when they don't make one
 /// terminal: one folder, each flag at most once with a value
@@ -88,6 +91,7 @@ pub fn parse(args: []const []const u8) ?Args {
         result.permission = level;
     }
     result.prompt_file = values[4];
+    result.title = values[5];
     if (result.agent == null and (result.prompt_file != null or result.model != null or result.permission != null)) return null;
     return result;
 }
@@ -146,6 +150,7 @@ pub fn run(alloc: Allocator, argv: []const []const u8, out: *std.Io.Writer, err:
         .model = args.model,
         .permission = args.permission,
         .promptFile = prompt,
+        .title = args.title,
         .from = std.posix.getenv("LOSTTY_SURFACE"),
     });
     const request_option = try std.fmt.allocPrint(alloc, "@lostty_new_{s}", .{id});
@@ -227,6 +232,7 @@ test "open-terminal: arguments" {
     try testing.expect(parse(&.{}) == null);
     try testing.expect(parse(&.{ "a", "b" }) == null);
     try testing.expectEqualStrings("agy", parse(&.{ ".", "--agent", "agy" }).?.agent.?);
+    try testing.expectEqualStrings("Review: photo upload", parse(&.{ ".", "--title", "Review: photo upload" }).?.title.?);
     try testing.expectEqualStrings("agy", parse(&.{ ".", "--agent", "gemini" }).?.agent.?);
     try testing.expect(parse(&.{ ".", "--agent", "cursor" }) == null);
     try testing.expect(parse(&.{ ".", "--permission", "yolo" }) == null);
