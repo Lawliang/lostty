@@ -227,8 +227,11 @@ struct OrcaStackRowsContent: View {
                 AgentLogo(agent: agent, size: 20, ink: ink)
             }
             VStack(alignment: .leading, spacing: 2) {
-                if let name {
-                    Text(name)
+                // The job its agent named (`lostty +job`) before the name:
+                // "Build · wt-3-2".
+                let line = [titles.rows[pane.id.uuidString]?.job, name].compactMap(\.self).joined(separator: " · ")
+                if !line.isEmpty {
+                    Text(line)
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(ink.opacity(0.7))
                         .lineLimit(1)
