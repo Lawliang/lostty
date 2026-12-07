@@ -207,15 +207,21 @@ struct OrcaStackRowsContent: View {
     /// title): the agent's logo, its name above its title.
     private func row(_ pane: Ghostty.SurfaceView, royal: Bool) -> some View {
         let ink = Color(nsColor: LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupText))
-        let name = canvas?.agentName(of: pane.id)
+        // Claude's own session name, else its tmux session's (wt-3-2), so
+        // every row says which terminal it is.
+        let name = canvas.flatMap { canvas in
+            canvas.agentName(of: pane.id) ?? TmuxOwnership.showing(
+                pane.id, ownedBy: ProcessInfo.processInfo.processIdentifier, in: canvas.tmuxSessions
+            ).first?.name
+        }
         let topic = topic(of: pane, royal: royal)
         return HStack(spacing: 8) {
             // A helper sits under its royal, indented after an └.
             if !royal {
                 Text("└")
                     .font(.system(size: 14))
-                    .foregroundStyle(ink.opacity(0.35))
-                    .padding(.leading, 10)
+                    .foregroundStyle(Color(red: 0.353, green: 0.325, blue: 0.4))
+                    .frame(width: 18, alignment: .leading)
             }
             if let agent = agents.agents[pane.id] ?? CardController.launchedAgent(pane.title) {
                 AgentLogo(agent: agent, size: 20, ink: ink)
