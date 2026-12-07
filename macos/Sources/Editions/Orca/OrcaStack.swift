@@ -75,10 +75,12 @@ enum OrcaStack {
     }
 
     /// A helper `asker` opens in its own worktree joins `asker`'s card,
-    /// hidden: the card keeps showing `asker`, which keeps the keyboard.
+    /// hidden, after its last pane, so the rows keep the order the helpers
+    /// opened in: the card keeps showing `asker`, which keeps the keyboard.
     static func join(_ card: CardController, beside asker: Ghostty.SurfaceView,
                      config: Ghostty.SurfaceConfiguration) -> Ghostty.SurfaceView? {
-        guard let made = card.newSplit(at: asker, direction: .right, baseConfig: config) else { return nil }
+        let last = Array(card.surfaceTree).last ?? asker
+        guard let made = card.newSplit(at: last, direction: .right, baseConfig: config) else { return nil }
         zoom(card, to: asker)
         card.focusSurface(asker)
         return made
@@ -157,6 +159,8 @@ final class OrcaStackRows: NSView {
 }
 
 struct OrcaStackRowsContent: View {
+    /// Outside every zone: the off-screen pill's cyan.
+    private static let noZone = Color(red: 0.157, green: 0.906, blue: 1)
     @ObservedObject var card: CardController
     weak var canvas: CanvasController?
     @ObservedObject private var spawn = SpawnCap.shared
@@ -181,7 +185,7 @@ struct OrcaStackRowsContent: View {
     private func row(_ pane: Ghostty.SurfaceView, royal: Bool, shown: Bool) -> some View {
         let waiting = canvas?.waits.order.contains(pane.id) == true
         let calling = waiting && !shown
-        let tint = Color(nsColor: canvas?.model.card(card.id).flatMap { canvas?.zoneTint(of: $0.frame) } ?? .controlAccentColor)
+        let tint = canvas?.model.card(card.id).flatMap { canvas?.zoneTint(of: $0.frame) }.map { Color(nsColor: $0) } ?? Self.noZone
         let ink = Color(nsColor: LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupText))
         let size: CGFloat = shown ? 12.5 : 11.5
         return HStack(spacing: 7) {
