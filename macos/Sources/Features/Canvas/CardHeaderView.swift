@@ -89,7 +89,7 @@ final class CardHeaderView: NSView {
         // Orca: a click on a stack's row shows its terminal.
         let rows = OrcaStack.rows(of: card)
         if !dragged, !rows.isEmpty,
-           let pane = OrcaStack.row(at: convert(event.locationInWindow, from: nil).y, rows: rows, shown: OrcaStack.shown(in: card)) {
+           let pane = OrcaStack.row(at: convert(event.locationInWindow, from: nil).y, rows: rows) {
             OrcaStack.show(pane, in: card)
         }
     }

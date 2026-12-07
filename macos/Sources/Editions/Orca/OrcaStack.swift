@@ -10,8 +10,8 @@ import SwiftUI
 /// helpers in the order they opened. Clicking a row shows its terminal.
 @MainActor
 enum OrcaStack {
-    static let rowHeight: CGFloat = 26
-    static let shownHeight: CGFloat = 32
+    /// Each row is as tall as a lone card's title bar, in its colors.
+    static var rowHeight: CGFloat { CardView.headerHeight }
 
     /// The card's terminals in row order; empty when it isn't a stack (a
     /// lone pane, or splits the owner made).
@@ -34,18 +34,14 @@ enum OrcaStack {
     /// The card's header: one row, or the stack's.
     static func headerHeight(of card: CardController) -> CGFloat {
         let count = rows(of: card).count
-        return count == 0 ? CardView.headerHeight : shownHeight + CGFloat(count - 1) * rowHeight
+        return count == 0 ? CardView.headerHeight : CGFloat(count) * rowHeight
     }
 
     /// Which row `y`, down from the header's top, falls in.
-    static func row(at y: CGFloat, rows: [Ghostty.SurfaceView], shown: Ghostty.SurfaceView?) -> Ghostty.SurfaceView? {
-        var top: CGFloat = 0
-        for pane in rows {
-            let height = pane === shown ? shownHeight : rowHeight
-            if y >= top, y < top + height { return pane }
-            top += height
-        }
-        return nil
+    static func row(at y: CGFloat, rows: [Ghostty.SurfaceView]) -> Ghostty.SurfaceView? {
+        guard y >= 0 else { return nil }
+        let index = Int(y / rowHeight)
+        return rows.indices.contains(index) ? rows[index] : nil
     }
 
     /// Shows `pane` in its card and gives it the keyboard.
@@ -188,21 +184,26 @@ final class OrcaStackRows: NSView {
 struct OrcaStackRowsContent: View {
     /// Outside every zone: the off-screen pill's cyan.
     private static let noZone = Color(red: 0.157, green: 0.906, blue: 1)
+    private static let working = Color(red: 0.92, green: 0.75, blue: 0.24)
+
     @ObservedObject var card: CardController
     weak var canvas: CanvasController?
     @ObservedObject private var spawn = SpawnCap.shared
     @ObservedObject private var titles = OrcaRowTitles.shared
     @ObservedObject private var agents = PaneAgentModels.shared
+    @ObservedObject private var runtime = ClaudeRuntime.shared
 
     var body: some View {
-        // Titles, names and waits change without telling SwiftUI: a look
-        // each second.
+        // Titles and names change without telling SwiftUI: a look each
+        // second.
         TimelineView(.periodic(from: .now, by: 1)) { _ in
             let rows = OrcaStack.rows(of: card, parents: spawn.parents)
             let shown = OrcaStack.shown(in: card)
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, pane in
+                    if index > 0 { Color.white.opacity(0.06).frame(height: 1) }
                     row(pane, royal: index == 0, shown: pane === shown)
+                        .frame(height: OrcaStack.rowHeight - (index > 0 ? 1 : 0))
                 }
                 Spacer(minLength: 0)
             }
@@ -210,57 +211,62 @@ struct OrcaStackRowsContent: View {
     }
 
     private func row(_ pane: Ghostty.SurfaceView, royal: Bool, shown: Bool) -> some View {
-        let waiting = canvas?.waits.order.contains(pane.id) == true
+        let waiting = runtime.awaiting.contains(pane.id)
+        let busy: Bool = if case .racing = runtime.phases[pane.id] { true } else { false }
         let calling = waiting && !shown
         let tint = canvas?.model.card(card.id).flatMap { canvas?.zoneTint(of: $0.frame) }.map { Color(nsColor: $0) } ?? Self.noZone
         let ink = Color(nsColor: LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupText))
-        let size: CGFloat = shown ? 12.5 : 11.5
-        return HStack(spacing: 7) {
+        return HStack(spacing: 8) {
+            if !royal {
+                Text("└")
+                    .font(.system(size: 13.5))
+                    .foregroundStyle(ink.opacity(0.3))
+            }
             if let agent = agents.agents[pane.id] ?? CardController.launchedAgent(pane.title) {
-                AgentLogo(agent: agent, size: size + 1, ink: ink)
+                AgentLogo(agent: agent, size: 18, ink: ink)
             }
             if let job = titles.rows[pane.id.uuidString]?.job {
                 Text(job)
-                    .font(PaneFont.mono(size, .bold))
-                    .foregroundStyle(ink.opacity(shown || calling ? 1 : 0.7))
+                    .font(.system(size: 13.5, weight: .bold))
+                    .foregroundStyle(ink)
                     .lineLimit(1)
                     .fixedSize()
             }
-            Image(nsImage: OrcaBadgeArt.icon(royal ? .royal : .peasant, side: size + 3))
+            OrcaTierGlyph(royal: royal)
+                .frame(width: royal ? 15 : 17, height: 13)
             Text(topic(of: pane, royal: royal))
-                .font(PaneFont.mono(size, shown || calling ? .semibold : .regular))
-                .foregroundStyle(ink.opacity(shown || calling ? 0.95 : 0.55))
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(ink.opacity(0.9))
                 .lineLimit(1)
                 .truncationMode(.tail)
             if let name = canvas?.agentName(of: pane.id) {
                 Text(name)
-                    .font(PaneFont.mono(size - 1))
+                    .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(ink.opacity(0.4))
                     .lineLimit(1)
                     .fixedSize()
-                    .padding(.leading, 7)
+                    .padding(.leading, 14)
             }
             Spacer(minLength: 6)
-            if waiting {
-                Text("ready")
-                    .font(PaneFont.mono(size - 1, .semibold))
-                    .foregroundStyle(tint)
+            // The royal's own state shows in its terminal; helpers say
+            // theirs, since they're often hidden.
+            if !royal, waiting || busy {
+                Text(waiting ? "ready" : "working")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(waiting ? tint : Self.working)
             }
         }
         .padding(.horizontal, CardHeaderContent.titleInset)
-        .frame(height: shown ? OrcaStack.shownHeight : OrcaStack.rowHeight)
-        .background(shown ? Color.white.opacity(0.06) : Color.black.opacity(0.18))
-        .overlay(alignment: .bottom) {
-            if shown { tint.frame(height: 2) }
-        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay {
             if calling {
-                RoundedRectangle(cornerRadius: 4)
+                RoundedRectangle(cornerRadius: 5)
                     .strokeBorder(tint, lineWidth: 1.5)
                     .shadow(color: tint.opacity(0.6), radius: 6)
-                    .padding(1)
+                    .padding(2)
             }
         }
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
     }
@@ -274,24 +280,46 @@ struct OrcaStackRowsContent: View {
     }
 }
 
-extension OrcaBadgeArt {
-    private static var icons: [String: NSImage] = [:]
+/// A row's tier, flat and small: a gold crown, or a peasant's brown wool
+/// cap (OrcaBadgeArt's shape without its shading).
+struct OrcaTierGlyph: View {
+    let royal: Bool
 
-    /// The tier's drawing, upright, `side` points wide, for a row.
-    @MainActor
-    static func icon(_ tier: OrcaTier, side: CGFloat) -> NSImage {
-        let key = "\(tier)-\(side)"
-        if let icon = icons[key] { return icon }
-        let icon = NSImage(size: NSSize(width: side, height: side), flipped: true) { rect in
-            let transform = NSAffineTransform()
-            transform.translateX(by: rect.midX, yBy: rect.midY)
-            transform.scale(by: side / 64)
-            transform.concat()
-            draw(tier)
-            return true
+    var body: some View {
+        Canvas { context, size in
+            if royal {
+                let scale = min(size.width / 10, size.height / 8)
+                var crown = Path()
+                for (index, point) in [(1, 7), (9, 7), (9.5, 1.5), (7, 4), (5, 0.5), (3, 4), (0.5, 1.5)].enumerated() {
+                    let at = CGPoint(x: point.0 * scale, y: point.1 * scale)
+                    if index == 0 { crown.move(to: at) } else { crown.addLine(to: at) }
+                }
+                crown.closeSubpath()
+                context.fill(crown, with: .color(Color(red: 0.92, green: 0.75, blue: 0.24)))
+            } else {
+                let scale = min(size.width / 64, size.height / 50)
+                context.translateBy(x: 32 * scale, y: 24 * scale)
+                context.scaleBy(x: scale, y: scale)
+                var cap = Path()
+                cap.move(to: CGPoint(x: -28, y: 12))
+                cap.addCurve(to: CGPoint(x: 2, y: -20), control1: CGPoint(x: -30, y: -8), control2: CGPoint(x: -16, y: -22))
+                cap.addCurve(to: CGPoint(x: 30, y: 8), control1: CGPoint(x: 16, y: -18), control2: CGPoint(x: 26, y: -6))
+                cap.addCurve(to: CGPoint(x: 22, y: 14), control1: CGPoint(x: 32, y: 16), control2: CGPoint(x: 26, y: 20))
+                cap.addCurve(to: CGPoint(x: 8, y: -2), control1: CGPoint(x: 18, y: 6), control2: CGPoint(x: 14, y: 0))
+                cap.addCurve(to: CGPoint(x: 14, y: 12), control1: CGPoint(x: 12, y: 6), control2: CGPoint(x: 14, y: 12))
+                cap.closeSubpath()
+                context.fill(cap, with: .color(Color(red: 0.647, green: 0.514, blue: 0.373)))
+                var brim = Path()
+                brim.move(to: CGPoint(x: -30, y: 10))
+                brim.addQuadCurve(to: CGPoint(x: 16, y: 12), control: CGPoint(x: -4, y: 18))
+                brim.addLine(to: CGPoint(x: 16, y: 18))
+                brim.addQuadCurve(to: CGPoint(x: -30, y: 16), control: CGPoint(x: -4, y: 24))
+                brim.closeSubpath()
+                context.fill(brim, with: .color(Color(red: 0.353, green: 0.255, blue: 0.176)))
+            }
         }
-        icons[key] = icon
-        return icon
+        .accessibilityLabel(royal ? "Royal" : "Peasant")
     }
 }
+
 #endif
