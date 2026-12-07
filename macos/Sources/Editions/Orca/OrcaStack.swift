@@ -12,6 +12,9 @@ import SwiftUI
 enum OrcaStack {
     /// Each row is as tall as a lone card's title bar, in its colors.
     static var rowHeight: CGFloat { CardView.headerHeight }
+    /// Air above the rows, and below them before the terminal.
+    static let topPadding: CGFloat = 4
+    static let bottomPadding: CGFloat = 16
 
     /// The card's terminals in row order; empty when it isn't a stack (a
     /// lone pane, or splits the owner made).
@@ -34,13 +37,13 @@ enum OrcaStack {
     /// The card's header: one row, or the stack's.
     static func headerHeight(of card: CardController) -> CGFloat {
         let count = rows(of: card).count
-        return count == 0 ? CardView.headerHeight : CGFloat(count) * rowHeight
+        return count == 0 ? CardView.headerHeight : topPadding + CGFloat(count) * rowHeight + bottomPadding
     }
 
     /// Which row `y`, down from the header's top, falls in.
     static func row(at y: CGFloat, rows: [Ghostty.SurfaceView]) -> Ghostty.SurfaceView? {
-        guard y >= 0 else { return nil }
-        let index = Int(y / rowHeight)
+        guard y >= topPadding else { return nil }
+        let index = Int((y - topPadding) / rowHeight)
         return rows.indices.contains(index) ? rows[index] : nil
     }
 
@@ -200,6 +203,7 @@ struct OrcaStackRowsContent: View {
                 }
                 Spacer(minLength: 0)
             }
+            .padding(.top, OrcaStack.topPadding)
         }
     }
 
