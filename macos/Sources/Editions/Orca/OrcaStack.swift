@@ -182,28 +182,21 @@ final class OrcaStackRows: NSView {
 }
 
 struct OrcaStackRowsContent: View {
-    /// Outside every zone: the off-screen pill's cyan.
-    private static let noZone = Color(red: 0.157, green: 0.906, blue: 1)
-    private static let working = Color(red: 0.92, green: 0.75, blue: 0.24)
-
     @ObservedObject var card: CardController
     weak var canvas: CanvasController?
     @ObservedObject private var spawn = SpawnCap.shared
     @ObservedObject private var titles = OrcaRowTitles.shared
     @ObservedObject private var agents = PaneAgentModels.shared
-    @ObservedObject private var runtime = ClaudeRuntime.shared
 
     var body: some View {
         // Titles and names change without telling SwiftUI: a look each
         // second.
         TimelineView(.periodic(from: .now, by: 1)) { _ in
             let rows = OrcaStack.rows(of: card, parents: spawn.parents)
-            let shown = OrcaStack.shown(in: card)
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, pane in
-                    if index > 0 { Color.white.opacity(0.06).frame(height: 1) }
-                    row(pane, royal: index == 0, shown: pane === shown)
-                        .frame(height: OrcaStack.rowHeight - (index > 0 ? 1 : 0))
+                    row(pane, royal: index == 0)
+                        .frame(height: OrcaStack.rowHeight)
                 }
                 Spacer(minLength: 0)
             }
@@ -212,11 +205,7 @@ struct OrcaStackRowsContent: View {
 
     /// A copy of a lone card's title bar (CardHeaderContent's mockup
     /// title): the agent's logo, its name above its title.
-    private func row(_ pane: Ghostty.SurfaceView, royal: Bool, shown: Bool) -> some View {
-        let waiting = runtime.awaiting.contains(pane.id)
-        let busy: Bool = if case .racing = runtime.phases[pane.id] { true } else { false }
-        let calling = waiting && !shown
-        let tint = canvas?.model.card(card.id).flatMap { canvas?.zoneTint(of: $0.frame) }.map { Color(nsColor: $0) } ?? Self.noZone
+    private func row(_ pane: Ghostty.SurfaceView, royal: Bool) -> some View {
         let ink = Color(nsColor: LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupText))
         let name = canvas?.agentName(of: pane.id)
         let topic = topic(of: pane, royal: royal)
@@ -240,25 +229,11 @@ struct OrcaStackRowsContent: View {
                 }
             }
             Spacer(minLength: 6)
-            // Helpers say theirs, since they're often hidden.
-            if !royal, waiting || busy {
-                Text(waiting ? "ready" : "working")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(waiting ? tint : Self.working)
-            }
         }
         .padding(.leading, CardHeaderContent.titleInset)
         // Clear of the card's dot (OrcaCardDot) on the right.
         .padding(.trailing, 30)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay {
-            if calling {
-                RoundedRectangle(cornerRadius: 5)
-                    .strokeBorder(tint, lineWidth: 1.5)
-                    .shadow(color: tint.opacity(0.6), radius: 6)
-                    .padding(2)
-            }
-        }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
