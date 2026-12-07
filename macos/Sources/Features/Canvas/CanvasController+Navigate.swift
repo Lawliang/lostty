@@ -33,7 +33,8 @@ extension CanvasController {
             guard let card = cards.first(where: { $0.surfaceTree.contains { $0.id == pane } }),
                   let frame = model.card(card.id)?.frame else { return nil }
             let title = headerTitle(ofPane: pane)
-            return CanvasArrows.Target(pane: pane, frame: frame, name: title?.agent ?? title?.topic)
+            return CanvasArrows.Target(pane: pane, frame: frame, name: title?.agent,
+                                       title: title.map { CardController.bareTopic(title: $0.topic, claim: nil) })
         }
     }
 

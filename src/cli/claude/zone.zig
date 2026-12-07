@@ -146,12 +146,24 @@ pub fn allows(allowance: []const u8, to: []const u8) bool {
     return std.mem.eql(u8, std.mem.trim(u8, allowance, " \t\r\n"), to);
 }
 
-/// What Claude reads when a message to `to` is kept inside zone `title`.
-pub fn denyReason(alloc: Allocator, to: []const u8, title: ?[]const u8) Allocator.Error![]const u8 {
+/// What Claude reads when a message to `to` is kept inside zone `title`:
+/// `held` when Lostty kept its text, to deliver it on Allow Once.
+pub fn denyReason(alloc: Allocator, to: []const u8, title: ?[]const u8, held: bool) Allocator.Error![]const u8 {
     const name = if (title) |t| project(t) else "this zone";
-    return std.fmt.allocPrint(alloc, "Lostty zone: {s} is outside zone {s}, so this message was kept inside. " ++
-        "The owner can press Allow Once on the canvas, and you'll be told when you may retry.", .{ to, name });
+    return if (held)
+        std.fmt.allocPrint(alloc, "Lostty zone: {s} is outside zone {s}, so this message was kept inside. " ++
+            "If the owner presses Allow Once on the canvas, Lostty delivers it for you; don't resend.", .{ to, name })
+    else
+        std.fmt.allocPrint(alloc, "Lostty zone: {s} is outside zone {s}, so this message was kept inside. " ++
+            "The owner can press Allow Once on the canvas, and you'll be told when you may retry.", .{ to, name });
 }
+
+/// The message kept inside, as the app reads `<PANE>.zone.held`.
+pub const Held = struct {
+    to: []const u8,
+    from: ?[]const u8 = null,
+    message: []const u8,
+};
 
 /// Another agent in the zone, and the feature it works on, if it's in one.
 pub const Peer = struct {
@@ -388,7 +400,12 @@ test "claude zone: the deny names the target and the project" {
     try testing.expectEqualStrings(
         "Lostty zone: lostty-a9 is outside zone Textberry, so this message was kept inside. " ++
             "The owner can press Allow Once on the canvas, and you'll be told when you may retry.",
-        try denyReason(arena.allocator(), "lostty-a9", "Textberry › Onboarding"),
+        try denyReason(arena.allocator(), "lostty-a9", "Textberry › Onboarding", false),
+    );
+    try testing.expectEqualStrings(
+        "Lostty zone: lostty-a9 is outside zone Textberry, so this message was kept inside. " ++
+            "If the owner presses Allow Once on the canvas, Lostty delivers it for you; don't resend.",
+        try denyReason(arena.allocator(), "lostty-a9", "Textberry › Onboarding", true),
     );
 }
 

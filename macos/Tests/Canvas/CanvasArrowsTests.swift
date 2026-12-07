@@ -9,7 +9,7 @@ struct CanvasArrowsTests {
     let size = CGSize(width: 800, height: 600)
 
     func target(_ x: CGFloat, _ y: CGFloat) -> CanvasArrows.Target {
-        CanvasArrows.Target(pane: UUID(), frame: CGRect(x: x - 100, y: y - 50, width: 200, height: 100), name: "Ada")
+        CanvasArrows.Target(pane: UUID(), frame: CGRect(x: x - 100, y: y - 50, width: 200, height: 100), name: "Ada", title: "Fix login")
     }
 
     @Test func aCardOnScreenGetsNoArrow() {
@@ -18,17 +18,18 @@ struct CanvasArrowsTests {
 
     @Test func aCardOffToTheRightGetsAnArrowOnTheRightEdgePointingRight() throws {
         let marker = try #require(CanvasArrows.markers([target(3000, 1300)], shown: shown, zoom: 1, size: size).first)
-        #expect(marker.center == CGPoint(x: 800 - CanvasArrows.inset, y: 300))
+        #expect(marker.center == CGPoint(x: 800 - CanvasArrows.inset.width, y: 300))
         #expect(abs(marker.angle) < 0.001)
         #expect(marker.name == "Ada")
+        #expect(marker.title == "Fix login")
     }
 
     @Test func aCardAboveAndLeftSitsOnTheEdgeItsDirectionCrosses() throws {
         let marker = try #require(CanvasArrows.markers([target(1400, 0)], shown: shown, zoom: 1, size: size).first)
-        #expect(marker.center.y == CanvasArrows.inset)
+        #expect(marker.center.y == CanvasArrows.inset.height)
         #expect(abs(marker.angle + .pi / 2) < 0.001)
         let corner = try #require(CanvasArrows.markers([target(-2000, -2000)], shown: shown, zoom: 1, size: size).first)
-        #expect(corner.center.x >= CanvasArrows.inset - 0.001 && corner.center.y >= CanvasArrows.inset - 0.001)
+        #expect(corner.center.x >= CanvasArrows.inset.width - 0.001 && corner.center.y >= CanvasArrows.inset.height - 0.001)
         #expect(corner.angle < -.pi / 2)
     }
 

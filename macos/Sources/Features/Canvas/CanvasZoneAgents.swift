@@ -314,7 +314,7 @@ struct CanvasZoneStore: Sendable {
 
     /// The pane is in no zone: its Allow Once and its claims go too.
     func removeZone(_ pane: UUID) {
-        for ext in ["zone.json", "zone.allow", "zone.claim", "zone.told"] {
+        for ext in ["zone.json", "zone.allow", "zone.held", "zone.claim", "zone.told"] {
             try? FileManager.default.removeItem(at: file(pane, ext))
         }
     }
@@ -357,6 +357,24 @@ struct CanvasZoneStore: Sendable {
     /// The latest Allow Once wins.
     func writeAllow(_ pane: UUID, target: String) { write(Data(target.utf8), to: file(pane, "zone.allow")) }
 
+    /// A message the hook kept inside (`<PANE>.zone.held`), for Allow Once
+    /// to deliver.
+    struct Held: Codable, Equatable {
+        var to: String
+        var from: String?
+        var message: String
+    }
+
+    /// The message `pane` last tried to send to `target`, taken; nil when
+    /// the hook kept none for it.
+    func takeHeld(_ pane: UUID, to target: String) -> Held? {
+        let url = file(pane, "zone.held")
+        guard let data = try? Data(contentsOf: url), let held = try? JSONDecoder().decode(Held.self, from: data),
+              held.to == target, !held.message.isEmpty else { return nil }
+        try? FileManager.default.removeItem(at: url)
+        return held
+    }
+
     /// The zone files of every pane but `live`'s go: a quit or a crash
     /// left them, and the hooks mustn't read a zone for a pane no longer
     /// in it. The folder's other files stay.
@@ -364,7 +382,7 @@ struct CanvasZoneStore: Sendable {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: panes.path)) ?? []
         for name in names {
             guard let dot = name.firstIndex(of: "."), let pane = UUID(uuidString: String(name[..<dot])), !live.contains(pane),
-                  ["zone.json", "zone.say", "zone.allow", "zone.claim", "zone.told"].contains(name[name.index(after: dot)...]) else { continue }
+                  ["zone.json", "zone.say", "zone.allow", "zone.held", "zone.claim", "zone.told"].contains(name[name.index(after: dot)...]) else { continue }
             try? FileManager.default.removeItem(at: panes.appendingPathComponent(name))
         }
     }

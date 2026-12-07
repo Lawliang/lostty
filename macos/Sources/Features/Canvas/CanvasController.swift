@@ -951,14 +951,28 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             detail: "\(CanvasModel.noticeTitle(card.title)) tried to message \(target), outside the zone.",
             actionTitle: "Allow Once",
             action: { [weak self] in
-                self?.zoneStore.writeAllow(pane, target: target)
-                self?.zoneStore.appendSay(pane, "You may retry your message to \(target) once.")
+                self?.allowOnce(from: pane, to: target)
                 LosttyNotifications.shared.dismiss(kind: kind)
             },
             secondaryTitle: "Zone Settings",
             secondaryAction: { [weak self] in self?.showZoneSettings(project) },
             open: { [weak self, id = card.id] in self?.goTo(id) },
             zone: project))
+    }
+
+    /// Allow Once: the message kept inside goes to `target`'s terminal on
+    /// the canvas, and the sender hears it went. With no message kept, or
+    /// no such terminal here, the sender may retry once instead.
+    private func allowOnce(from pane: UUID, to target: String) {
+        let receiver = cards.lazy.flatMap(\.surfaceTree).first { self.agentName(of: $0.id) == target }?.id
+        if let receiver, let held = zoneStore.takeHeld(pane, to: target) {
+            let from = held.from ?? agentName(of: pane) ?? "another agent"
+            tell(receiver, "Message from \(from): \(held.message)")
+            zoneStore.appendSay(pane, "The owner allowed your message to \(target), and Lostty delivered it. Don't resend it.")
+            return
+        }
+        zoneStore.writeAllow(pane, target: target)
+        zoneStore.appendSay(pane, "You may retry your message to \(target) once.")
     }
 
     /// Pane `pane`'s Claude's name and topic as its card's header shows
