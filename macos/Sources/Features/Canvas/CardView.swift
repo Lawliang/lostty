@@ -181,6 +181,11 @@ final class CardView: NSView, CanvasStacked {
         ring.update(selected: isSelectedCard, in: bounds, zoom: CanvasSelectionRing.shownZoom(of: self))
     }
 
+    /// The arrow's pill on the card itself, twice: a cyan edge and glow.
+    func flashArrival() {
+        CardArrivalFlash.flash(self, zoom: CanvasSelectionRing.shownZoom(of: self))
+    }
+
     /// A click on the card's SwiftUI controls while the canvas is zoomed
     /// (see CardTerminalHost) zooms to the card at 100%, where they take
     /// clicks.

@@ -38,6 +38,15 @@ extension CanvasController {
         }
     }
 
+    /// The cards holding `panes` flash twice: you've reached the one its
+    /// arrow pointed at.
+    func flashArrival(_ panes: [UUID]) {
+        let ids = Set(panes)
+        for card in cards where card.surfaceTree.contains(where: { ids.contains($0.id) }) {
+            (view(card.id) as? CardView)?.flashArrival()
+        }
+    }
+
     /// Clicking an arrow: its card at 100%, the waiting pane focused.
     func goToWaiting(_ pane: UUID) {
         guard let card = cards.first(where: { $0.surfaceTree.contains { $0.id == pane } }),
