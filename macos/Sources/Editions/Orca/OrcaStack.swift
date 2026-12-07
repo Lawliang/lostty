@@ -210,53 +210,46 @@ struct OrcaStackRowsContent: View {
         }
     }
 
+    /// A copy of a lone card's title bar (CardHeaderContent's mockup
+    /// title): the agent's logo, its name above its title.
     private func row(_ pane: Ghostty.SurfaceView, royal: Bool, shown: Bool) -> some View {
         let waiting = runtime.awaiting.contains(pane.id)
         let busy: Bool = if case .racing = runtime.phases[pane.id] { true } else { false }
         let calling = waiting && !shown
         let tint = canvas?.model.card(card.id).flatMap { canvas?.zoneTint(of: $0.frame) }.map { Color(nsColor: $0) } ?? Self.noZone
         let ink = Color(nsColor: LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupText))
+        let name = canvas?.agentName(of: pane.id)
+        let topic = topic(of: pane, royal: royal)
         return HStack(spacing: 8) {
-            if !royal {
-                Text("└")
-                    .font(.system(size: 13.5))
-                    .foregroundStyle(ink.opacity(0.3))
-            }
             if let agent = agents.agents[pane.id] ?? CardController.launchedAgent(pane.title) {
-                AgentLogo(agent: agent, size: 18, ink: ink)
+                AgentLogo(agent: agent, size: 20, ink: ink)
             }
-            if let job = titles.rows[pane.id.uuidString]?.job {
-                Text(job)
-                    .font(.system(size: 13.5, weight: .bold))
-                    .foregroundStyle(ink)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-            OrcaTierGlyph(royal: royal)
-                .frame(width: royal ? 15 : 17, height: 13)
-            Text(topic(of: pane, royal: royal))
-                .font(.system(size: 13.5, weight: .semibold))
-                .foregroundStyle(ink.opacity(0.9))
-                .lineLimit(1)
-                .truncationMode(.tail)
-            if let name = canvas?.agentName(of: pane.id) {
-                Text(name)
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(ink.opacity(0.4))
-                    .lineLimit(1)
-                    .fixedSize()
-                    .padding(.leading, 14)
+            VStack(alignment: .leading, spacing: 2) {
+                if let name {
+                    Text(name)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(ink.opacity(0.7))
+                        .lineLimit(1)
+                }
+                if !topic.isEmpty || name == nil {
+                    Text(topic)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(ink)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
             }
             Spacer(minLength: 6)
-            // The royal's own state shows in its terminal; helpers say
-            // theirs, since they're often hidden.
+            // Helpers say theirs, since they're often hidden.
             if !royal, waiting || busy {
                 Text(waiting ? "ready" : "working")
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(waiting ? tint : Self.working)
             }
         }
-        .padding(.horizontal, CardHeaderContent.titleInset)
+        .padding(.leading, CardHeaderContent.titleInset)
+        // Clear of the card's dot (OrcaCardDot) on the right.
+        .padding(.trailing, 30)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay {
             if calling {
@@ -277,48 +270,6 @@ struct OrcaStackRowsContent: View {
         if let title = titles.rows[pane.id.uuidString]?.title { return title }
         let recap = RecapTitles.shared.titles[pane.id]
         return CardController.bareTopic(title: pane.title, claim: canvas?.featureClaims[pane.id]?.first, recap: recap)
-    }
-}
-
-/// A row's tier, flat and small: a gold crown, or a peasant's brown wool
-/// cap (OrcaBadgeArt's shape without its shading).
-struct OrcaTierGlyph: View {
-    let royal: Bool
-
-    var body: some View {
-        Canvas { context, size in
-            if royal {
-                let scale = min(size.width / 10, size.height / 8)
-                var crown = Path()
-                for (index, point) in [(1, 7), (9, 7), (9.5, 1.5), (7, 4), (5, 0.5), (3, 4), (0.5, 1.5)].enumerated() {
-                    let at = CGPoint(x: point.0 * scale, y: point.1 * scale)
-                    if index == 0 { crown.move(to: at) } else { crown.addLine(to: at) }
-                }
-                crown.closeSubpath()
-                context.fill(crown, with: .color(Color(red: 0.92, green: 0.75, blue: 0.24)))
-            } else {
-                let scale = min(size.width / 64, size.height / 50)
-                context.translateBy(x: 32 * scale, y: 24 * scale)
-                context.scaleBy(x: scale, y: scale)
-                var cap = Path()
-                cap.move(to: CGPoint(x: -28, y: 12))
-                cap.addCurve(to: CGPoint(x: 2, y: -20), control1: CGPoint(x: -30, y: -8), control2: CGPoint(x: -16, y: -22))
-                cap.addCurve(to: CGPoint(x: 30, y: 8), control1: CGPoint(x: 16, y: -18), control2: CGPoint(x: 26, y: -6))
-                cap.addCurve(to: CGPoint(x: 22, y: 14), control1: CGPoint(x: 32, y: 16), control2: CGPoint(x: 26, y: 20))
-                cap.addCurve(to: CGPoint(x: 8, y: -2), control1: CGPoint(x: 18, y: 6), control2: CGPoint(x: 14, y: 0))
-                cap.addCurve(to: CGPoint(x: 14, y: 12), control1: CGPoint(x: 12, y: 6), control2: CGPoint(x: 14, y: 12))
-                cap.closeSubpath()
-                context.fill(cap, with: .color(Color(red: 0.647, green: 0.514, blue: 0.373)))
-                var brim = Path()
-                brim.move(to: CGPoint(x: -30, y: 10))
-                brim.addQuadCurve(to: CGPoint(x: 16, y: 12), control: CGPoint(x: -4, y: 18))
-                brim.addLine(to: CGPoint(x: 16, y: 18))
-                brim.addQuadCurve(to: CGPoint(x: -30, y: 16), control: CGPoint(x: -4, y: 24))
-                brim.closeSubpath()
-                context.fill(brim, with: .color(Color(red: 0.353, green: 0.255, blue: 0.176)))
-            }
-        }
-        .accessibilityLabel(royal ? "Royal" : "Peasant")
     }
 }
 
