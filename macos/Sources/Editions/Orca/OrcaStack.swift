@@ -287,7 +287,8 @@ struct OrcaStackRowsContent: View {
         .background(alignment: .leading) {
             GeometryReader { geometry in
                 OrcaWorkingShader(working: working(pane), seed: Double(abs(pane.id.hashValue % 1000)) / 10)
-                    .frame(width: geometry.size.width * 0.46, height: geometry.size.height)
+                    // As long as the mockup's: about 140pt, less on a narrow card.
+                    .frame(width: min(140, geometry.size.width * 0.46), height: geometry.size.height)
             }
         }
         // The shown row keeps the hover tint.
