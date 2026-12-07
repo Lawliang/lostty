@@ -164,7 +164,7 @@ struct ClaudeUsageBar: View {
                 }
                 .buttonStyle(.plain)
                 .help("Context: about \(ClaudeUsageFormat.percent(percent)) of the way to auto-compact")
-                .popover(isPresented: $showsReadings, arrowEdge: .top) { readings(context) }
+                .background(ReadingsAnchor(isShown: $showsReadings) { readings(context) })
             }
             if let resources, Self.isHot(resources) {
                 chip(HStack(spacing: 5) {
@@ -179,24 +179,27 @@ struct ClaudeUsageBar: View {
         }
     }
 
-    /// Every reading in full: context, where it compacts, CPU and memory.
+    /// Every reading in full, the hidden ones too: a plain card under the
+    /// bar.
     private func readings(_ context: ClaudeUsageReport.Context?) -> some View {
         let rows: [(String, String)] = [
-            ("Context", context.map { "\(ClaudeUsageFormat.thousands($0.used)) of \(ClaudeUsageFormat.thousands($0.size))" } ?? "–"),
-            ("Compacts at", context.map { "about \(ClaudeUsageFormat.thousands($0.compactPoint))" } ?? "–"),
+            ("Context", context.map { "\(ClaudeUsageFormat.thousands($0.used))/\(ClaudeUsageFormat.thousands($0.compactPoint))" } ?? "–"),
             ("CPU", resources.map { ClaudeUsageFormat.percent($0.cpu) } ?? "–"),
             ("Memory", resources.map { PaneResourceMath.memory($0.memory) } ?? "–"),
         ]
         return Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
             ForEach(rows, id: \.0) { row in
                 GridRow {
-                    Text(row.0).foregroundStyle(.secondary)
-                    Text(row.1)
+                    Text(row.0).foregroundStyle(Color(nsColor: LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupText)).opacity(0.55))
+                    Text(row.1).foregroundStyle(Color(nsColor: LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupText)))
                 }
             }
         }
         .font(ClaudeUsageFont.font(size: 12))
-        .padding(12)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Color(nsColor: LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupBar)), in: RoundedRectangle(cornerRadius: 8))
+        .fixedSize()
     }
 
     private func chip(_ content: some View) -> some View {
@@ -504,4 +507,59 @@ extension NSColor {
         return 0.2126 * c.redComponent + 0.7152 * c.greenComponent + 0.0722 * c.blueComponent > 0.6
     }
 }
+/// Shows `content` in a plain borderless panel just under the view it
+/// backs, left edges together: no arrow, no material. A click anywhere
+/// else closes it.
+private struct ReadingsAnchor<Content: View>: NSViewRepresentable {
+    @Binding var isShown: Bool
+    @ViewBuilder var content: () -> Content
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        let coordinator = context.coordinator
+        guard isShown, let window = view.window else { return coordinator.close() }
+        let host = NSHostingView(rootView: content())
+        let size = host.fittingSize
+        let anchor = window.convertToScreen(view.convert(view.bounds, to: nil))
+        let frame = NSRect(x: anchor.minX, y: anchor.minY - 6 - size.height, width: size.width, height: size.height)
+        if let panel = coordinator.panel {
+            panel.contentView = host
+            panel.setFrame(frame, display: true)
+            return
+        }
+        let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.level = .floating
+        panel.contentView = host
+        window.addChildWindow(panel, ordered: .above)
+        coordinator.panel = panel
+        coordinator.monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak view] event in
+            // A click on the ring itself toggles through its own button.
+            if let view, event.window === view.window, view.convert(view.bounds, to: nil).contains(event.locationInWindow) { return event }
+            isShown = false
+            return event
+        }
+    }
+
+    static func dismantleNSView(_ view: NSView, coordinator: Coordinator) { coordinator.close() }
+
+    @MainActor
+    final class Coordinator {
+        var panel: NSPanel?
+        var monitor: Any?
+
+        func close() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            panel?.parent?.removeChildWindow(panel!)
+            panel?.orderOut(nil)
+            panel = nil
+        }
+    }
+}
+
 #endif
