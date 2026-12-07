@@ -210,6 +210,13 @@ struct OrcaStackRowsContent: View {
         let name = canvas?.agentName(of: pane.id)
         let topic = topic(of: pane, royal: royal)
         return HStack(spacing: 8) {
+            // A helper sits under its royal, indented after an └.
+            if !royal {
+                Text("└")
+                    .font(.system(size: 14))
+                    .foregroundStyle(ink.opacity(0.35))
+                    .padding(.leading, 10)
+            }
             if let agent = agents.agents[pane.id] ?? CardController.launchedAgent(pane.title) {
                 AgentLogo(agent: agent, size: 20, ink: ink)
             }
