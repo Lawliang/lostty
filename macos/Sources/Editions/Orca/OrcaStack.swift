@@ -218,6 +218,7 @@ struct OrcaStackRowsContent: View {
     @ObservedObject private var spawn = SpawnCap.shared
     @ObservedObject private var titles = OrcaRowTitles.shared
     @ObservedObject private var agents = PaneAgentModels.shared
+    @ObservedObject private var runtime = ClaudeRuntime.shared
 
     var body: some View {
         // Titles and names change without telling SwiftUI: a look each
@@ -281,11 +282,24 @@ struct OrcaStackRowsContent: View {
         .padding(.leading, CardHeaderContent.titleInset + (royal ? 0 : 26))
         .padding(.trailing, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Its agent is working: the character shader drifts behind the
+        // left of the row.
+        .background(alignment: .leading) {
+            GeometryReader { geometry in
+                OrcaWorkingShader(working: working(pane), seed: Double(abs(pane.id.hashValue % 1000)) / 10)
+                    .frame(width: geometry.size.width * 0.46, height: geometry.size.height)
+            }
+        }
         // The shown row keeps the hover tint.
         .background(Color.white.opacity(shown || hover.pane == pane.id ? 0.06 : 0))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+    }
+
+    private func working(_ pane: Ghostty.SurfaceView) -> Bool {
+        if case .racing = runtime.phases[pane.id] { return true }
+        return false
     }
 
     /// The row's title: the one its royal gave it, else its terminal's.
@@ -336,6 +350,85 @@ struct OrcaTierGlyph: View {
             }
         }
         .accessibilityLabel(royal ? "Royal" : "Peasant")
+    }
+}
+
+/// A working row's background: each cell picks a character by the
+/// brightness of a cloud drifting right under a travelling crest, breathing
+/// and fading out toward the right. When the work ends it fades away.
+struct OrcaWorkingShader: View {
+    let working: Bool
+    /// Offsets its clock, so no two rows run the same loop.
+    let seed: Double
+    @State private var live = false
+
+    private static let ramp = Array(" ·:-=+*#").map(String.init)
+    private static let cell = CGSize(width: 6, height: 9)
+
+    var body: some View {
+        Group {
+            if live {
+                TimelineView(.animation(minimumInterval: 1.0 / 15)) { timeline in
+                    Canvas { context, size in
+                        Self.draw(&context, size: size, time: timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600) + seed)
+                    }
+                }
+            }
+        }
+        .opacity(working ? 1 : 0)
+        .animation(.easeOut(duration: 1.6), value: working)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear { live = working }
+        .onChange(of: working) { _, now in
+            if now {
+                live = true
+            } else {
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(1.7))
+                    if !working { live = false }
+                }
+            }
+        }
+    }
+
+    private static func draw(_ context: inout GraphicsContext, size: CGSize, time: Double) {
+        let ink = Color(nsColor: LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupText))
+        let glyphs = ramp.map { context.resolve(Text($0).font(.system(size: 9, design: .monospaced)).foregroundStyle(ink)) }
+        let breath = 0.6 + 0.4 * sin(time * 1.5)
+        var y = 0.0
+        while y < size.height {
+            var x = 0.0
+            while x < size.width {
+                let along = x / size.width
+                let fade = along < 0.2 ? 1 : max(0, 1 - (along - 0.2) / 0.8)
+                let flow = noise(x * 0.035 - time * 0.9, y * 0.09 + time * 0.15)
+                let crest = 0.5 + 0.5 * sin(x * 0.045 - time * 2.4)
+                let value = (0.55 * flow + 0.45 * crest) * breath * fade * fade
+                let index = min(ramp.count - 1, Int(value * 1.25 * Double(ramp.count)))
+                if index > 0 {
+                    context.opacity = 0.12 + 0.3 * value
+                    context.draw(glyphs[index], at: CGPoint(x: x, y: y), anchor: .topLeading)
+                }
+                x += cell.width
+            }
+            y += cell.height
+        }
+    }
+
+    private static func hash(_ x: Double, _ y: Double) -> Double {
+        let value = sin(x * 127.1 + y * 311.7) * 43758.5453
+        return value - value.rounded(.down)
+    }
+
+    /// Smooth value noise, 0...1.
+    private static func noise(_ x: Double, _ y: Double) -> Double {
+        let xi = x.rounded(.down), yi = y.rounded(.down)
+        var fx = x - xi, fy = y - yi
+        fx = fx * fx * (3 - 2 * fx)
+        fy = fy * fy * (3 - 2 * fy)
+        let a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1)
+        return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy
     }
 }
 
