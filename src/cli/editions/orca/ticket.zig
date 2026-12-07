@@ -17,7 +17,6 @@ pub fn reply(verb: []const u8) []const u8 {
         .{ .verb = "add", .text = "sent. Lostty types it into the feature's agent when it's free. " ++ refused ++ " Check with lostty +ticket list." },
         .{ .verb = "assign", .text = "sent. " ++ refused ++ " Check with lostty +ticket list." },
         .{ .verb = "working", .text = "sent. The zone's other agents now see what you work on." },
-        .{ .verb = "job", .text = "sent. Your terminal's row shows it." },
     };
     for (replies) |r| if (std.mem.eql(u8, r.verb, verb)) return r.text;
     return "sent";

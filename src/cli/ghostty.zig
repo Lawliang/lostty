@@ -34,6 +34,7 @@ const open_terminal = @import("open_terminal.zig");
 const agent = @import("agent.zig");
 const agent_watch = @import("agent_watch.zig");
 const visual = @import("editions/orca/visual.zig");
+const job = @import("editions/orca/job.zig");
 
 /// Special commands that can be invoked via CLI flags. These are all
 /// invoked by using `+<action>` as a CLI flag. The only exception is
@@ -134,6 +135,9 @@ pub const Action = enum {
     // Lostty Orca edition: open an agent's HTML page in a card beside it.
     visual,
 
+    // Lostty Orca edition: name a terminal's job on its row.
+    job,
+
     pub fn detectSpecialCase(arg: []const u8) ?SpecialCase(Action) {
         // If we see a "-e" and we haven't seen a command yet, then
         // we are done looking for commands. This special case enables
@@ -227,6 +231,7 @@ pub const Action = enum {
             .agent => try agent.run(alloc),
             .@"agent-watch" => try agent_watch.run(alloc),
             .visual => try visual.run(alloc),
+            .job => try job.run(alloc),
         };
     }
 
@@ -237,6 +242,7 @@ pub const Action = enum {
             // Orca's extra actions push helpgen past the default quota.
             @setEvalBranchQuota(10_000);
             if (self == .visual) return "cli/editions/orca/visual.zig";
+            if (self == .job) return "cli/editions/orca/job.zig";
             const filename = filename: {
                 const tag = @tagName(self);
                 var filename: [tag.len]u8 = undefined;
@@ -284,6 +290,7 @@ pub const Action = enum {
                 .agent => agent.Options,
                 .@"agent-watch" => agent_watch.Options,
                 .visual => visual.Options,
+                .job => job.Options,
             };
         }
     }
@@ -416,6 +423,7 @@ test {
     _ = agent;
     _ = agent_watch;
     _ = visual;
+    _ = job;
     _ = @import("tmux/naming.zig");
     _ = @import("tmux/session.zig");
     _ = @import("tmux/snippet_test.zig");

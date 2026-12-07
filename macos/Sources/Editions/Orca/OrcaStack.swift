@@ -112,7 +112,7 @@ enum OrcaStack {
 /// Orca: what a stack row says that its terminal doesn't, kept by pane in
 /// `rows.json`: the title the royal gave a helper (`+open-terminal
 /// --title`), since a card's own title is the royal's, and the job its
-/// agent named (`+ticket job "Build"`).
+/// agent named (`lostty +job Build`).
 @MainActor
 final class OrcaRowTitles: ObservableObject {
     static let shared = OrcaRowTitles(url: OrcaData.folder.appendingPathComponent("rows.json"))
@@ -150,7 +150,7 @@ final class OrcaRowTitles: ObservableObject {
         try? JSONEncoder().encode(rows).write(to: url, options: .atomic)
     }
 
-    /// A `+ticket job` report's word, from its user var's JSON; nil for
+    /// A `lostty +job` report's word, from its user var's JSON; nil for
     /// any other report.
     nonisolated static func job(json: String) -> String? {
         guard let words = try? JSONDecoder().decode([String].self, from: Data(json.utf8)),
