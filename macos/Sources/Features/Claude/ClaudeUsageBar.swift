@@ -123,18 +123,50 @@ struct ClaudeUsageBar: View {
 
     /// The chips in a style: their text, padding and the space between.
     private func metersWidth(_ style: ClaudeUsageFit.Style) -> CGFloat {
-        var texts: [String] = []
-        if hasSession { texts.append(contextText(style)) }
-        if let resources { texts.append(resourcesText(resources, style)) }
-        guard !texts.isEmpty else { return 0 }
-        return texts.map { ClaudeUsageFont.width($0) }.reduce(0, +)
-            + CGFloat(texts.count) * 16 + CGFloat(texts.count - 1) * 6
+        var width: CGFloat = 0
+        if hasSession { width += 16 + 19 + ClaudeUsageFont.width("100%") }
+        if let resources, Self.isHot(resources) {
+            width += 6 + 16 + 44 + ClaudeUsageFont.width(ClaudeUsageFormat.percent(resources.cpu) + PaneResourceMath.memory(resources.memory))
+        }
+        return width
     }
 
+    /// CPU and memory show only while one is high.
+    static func isHot(_ resources: PaneResources) -> Bool {
+        resources.cpu > 50 || resources.memory > 1 << 30
+    }
+
+    private static let hot = Color(red: 0.92, green: 0.75, blue: 0.24)
+
+    /// Context as a ring and a percent, always; CPU and memory beside it,
+    /// in amber, only while one is high.
     private func meters(_ style: ClaudeUsageFit.Style) -> some View {
-        HStack(spacing: 6) {
-            if hasSession { chip(contextLine(style)) }
-            if let resources { chip(resourcesLine(resources, style)) }
+        let percent = pane.flatMap { usage.contexts[$0] }?.percent ?? 0
+        let full = percent >= 80
+        return HStack(spacing: 6) {
+            if hasSession {
+                chip(HStack(spacing: 5) {
+                    ZStack {
+                        Circle().stroke(ink.opacity(0.2), lineWidth: 2)
+                        Circle().trim(from: 0, to: min(1, percent / 100))
+                            .stroke(full ? Self.hot : ink.opacity(0.8), lineWidth: 2)
+                            .rotationEffect(.degrees(-90))
+                    }
+                    .frame(width: 11, height: 11)
+                    Text(ClaudeUsageFormat.percent(percent)).foregroundColor(full ? Self.hot : ink.opacity(0.9))
+                }
+                .help("Context: \(contextText(style))"))
+            }
+            if let resources, Self.isHot(resources) {
+                chip(HStack(spacing: 5) {
+                    Image(systemName: "cpu").font(.system(size: 10.5)).foregroundStyle(ink.opacity(0.55))
+                    Text(ClaudeUsageFormat.percent(resources.cpu))
+                    Image(systemName: "memorychip").font(.system(size: 10.5)).foregroundStyle(ink.opacity(0.55)).padding(.leading, 5)
+                    Text(PaneResourceMath.memory(resources.memory))
+                }
+                .foregroundColor(Self.hot)
+                .help("CPU and memory used by what runs in this pane"))
+            }
         }
     }
 
