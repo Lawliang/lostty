@@ -16,8 +16,9 @@ import SwiftUI
 /// then shortens the meters (`ClaudeUsageFit`), so every window still
 /// shows how it's doing.
 struct ClaudeUsageBar: View {
-    /// A standard title bar's height, or the Mockup window style's 28pt.
-    static var height: CGFloat { LosttyWindowStyle.barHeight }
+    /// A standard title bar's height, or as tall as a card's title bar in
+    /// the Mockup window style, where its contents keep to the bottom.
+    static var height: CGFloat { LosttyWindowStyle.isMockup ? 46 : LosttyWindowStyle.barHeight }
 
     @ObservedObject var model: ExtensionSidebarModel
     @ObservedObject private var usage = ClaudeUsageRuntime.shared
@@ -82,7 +83,8 @@ struct ClaudeUsageBar: View {
         .lineLimit(1)
         // Never wider than the window: a narrow one truncates the text.
         .frame(minWidth: 0, maxWidth: .infinity)
-        .frame(height: Self.height)
+        .frame(height: LosttyWindowStyle.barHeight)
+        .frame(height: Self.height, alignment: .bottom)
         .clipped()
         .background(GeometryReader { geo in
             Color.clear
