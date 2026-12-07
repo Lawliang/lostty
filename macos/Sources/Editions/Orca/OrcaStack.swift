@@ -224,9 +224,10 @@ struct OrcaStackRowsContent: View {
         // second.
         TimelineView(.periodic(from: .now, by: 1)) { _ in
             let rows = OrcaStack.rows(of: card, parents: spawn.parents)
+            let shown = OrcaStack.shown(in: card)
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, pane in
-                    row(pane, royal: index == 0)
+                    row(pane, royal: index == 0, shown: pane === shown)
                         .frame(height: OrcaStack.rowHeight)
                 }
                 Spacer(minLength: 0)
@@ -237,7 +238,7 @@ struct OrcaStackRowsContent: View {
 
     /// A copy of a lone card's title bar (CardHeaderContent's mockup
     /// title): the agent's logo, its name above its title.
-    private func row(_ pane: Ghostty.SurfaceView, royal: Bool) -> some View {
+    private func row(_ pane: Ghostty.SurfaceView, royal: Bool, shown: Bool) -> some View {
         let ink = Color(nsColor: LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupText))
         // Claude's own session name, else its tmux session's (wt-3-2), so
         // every row says which terminal it is.
@@ -280,7 +281,8 @@ struct OrcaStackRowsContent: View {
         .padding(.leading, CardHeaderContent.titleInset + (royal ? 0 : 26))
         .padding(.trailing, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.white.opacity(hover.pane == pane.id ? 0.06 : 0))
+        // The shown row keeps the hover tint.
+        .background(Color.white.opacity(shown || hover.pane == pane.id ? 0.06 : 0))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
