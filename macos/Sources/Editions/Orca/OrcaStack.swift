@@ -229,12 +229,14 @@ struct OrcaStackRowsContent: View {
             VStack(alignment: .leading, spacing: 2) {
                 // The job its agent named (`lostty +job`) before the name:
                 // "Build · wt-3-2".
-                let line = [titles.rows[pane.id.uuidString]?.job, name].compactMap(\.self).joined(separator: " · ")
-                if !line.isEmpty {
-                    Text(line)
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(ink.opacity(0.7))
-                        .lineLimit(1)
+                let job = titles.rows[pane.id.uuidString]?.job
+                if job != nil || name != nil {
+                    HStack(spacing: 10) {
+                        if let job { Text(job).foregroundStyle(ink.opacity(0.7)) }
+                        if let name { Text(name).foregroundStyle(ink.opacity(0.4)) }
+                    }
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .lineLimit(1)
                 }
                 if !topic.isEmpty || name == nil {
                     Text(topic)
