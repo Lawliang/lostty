@@ -290,7 +290,7 @@ struct CardHeaderContent: View {
     /// Who drives the focused pane: its hooks say, or Claude Code's title
     /// mark does before its first hook.
     private var agent: TerminalAgent? {
-        hookAgent ?? (CardController.titleIsClaude(card.title) ? .claude : nil)
+        hookAgent ?? (CardController.titleIsClaude(card.title) ? .claude : CardController.launchedAgent(card.title))
     }
 
     /// A sleeping pane's Claude has quit, but the card is still its: only

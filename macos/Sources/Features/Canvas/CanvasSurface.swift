@@ -579,12 +579,19 @@ final class CanvasSurfaceView: NSView {
         needsLayout = true
     }
 
-    /// The arrows, for where the canvas is drawn now.
+    /// The arrows, for where the canvas is drawn now. A card whose arrow
+    /// goes because it came into view flashes (`arrowsReached`).
     func updateArrows() {
-        let markers = CanvasArrows.markers(
-            arrowTargets(), shown: scrollView.shownRect, zoom: scrollView.shownZoom, size: bounds.size)
-        if arrows.state.markers != markers { arrows.state.markers = markers }
+        let targets = arrowTargets(), shown = scrollView.shownRect
+        let markers = CanvasArrows.markers(targets, shown: shown, zoom: scrollView.shownZoom, size: bounds.size)
+        guard arrows.state.markers != markers else { return }
+        let reached = CanvasArrows.reached(before: arrows.state.markers, after: markers, targets: targets, shown: shown)
+        arrows.state.markers = markers
+        if !reached.isEmpty { arrowsReached(reached) }
     }
+
+    /// The panes whose arrows went as their cards came into view.
+    var arrowsReached: ([UUID]) -> Void = { _ in }
 
     /// Whether a click at `point` (in the window) is on what floats over
     /// the cards: the + menu, the selection's bar, the dock, a

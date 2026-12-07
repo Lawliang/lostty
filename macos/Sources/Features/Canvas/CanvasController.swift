@@ -254,6 +254,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             .sink { [weak self] in self?.surface.updateArrows() }
             .store(in: &cancellables)
         surface.arrowTargets = { [weak self] in self?.arrowTargets() ?? [] }
+        surface.arrowsReached = { [weak self] panes in self?.flashArrival(panes) }
         surface.arrows.state.open = { [weak self] pane in self?.goToWaiting(pane) }
         surface.trailState.open = { [weak self] card in self?.zoom(toCard: card) }
         ClaudeRuntime.shared.$phases
@@ -933,6 +934,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             tmuxSessions = sessions
             for card in cards { card.applyTitleToWindow() }
             readAgentNames()
+            readPaneFacts()
             zoneMembershipDidChange()
         }
     }
