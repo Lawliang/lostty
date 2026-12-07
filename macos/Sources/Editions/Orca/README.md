@@ -78,6 +78,15 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   its own (Claude, Codex or Gemini), with a first message and a title
   (`--title`). The new card shows its branch from the start. Cards opened that way can't open more, so
   it never snowballs.
+- **Helpers share their royal's card.** When an agent opens a helper in
+  its own worktree, the helper doesn't get a card of its own: it joins the
+  royal's card. The card's title bar becomes a stack of rows, one per
+  terminal: the royal (crown) on top, then each helper (wool cap) in the
+  order it opened. Each row shows the agent's logo, its title and its
+  session name. Click a row to show that terminal; the card shows one at a
+  time. A hidden terminal that waits for you says "ready" and glows in the
+  zone's colour. A helper opened with `--branch` (its own worktree) still
+  gets its own card.
 - **Royal and peasant cards.** A card you opened (⌘T, ⌘N, a new card)
   wears a jewelled gold crown, tipped so it hangs on its top-right corner:
   it's royal. A card another terminal opened (or a race) wears a
