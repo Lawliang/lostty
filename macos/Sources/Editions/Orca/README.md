@@ -82,8 +82,11 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   its own worktree, the helper doesn't get a card of its own: it joins the
   royal's card. The card's title bar becomes a stack of rows, one per
   terminal: the royal (crown) on top, then each helper (wool cap) in the
-  order it opened. Each row shows the agent's logo, its title and its
-  session name. Click a row to show that terminal; the card shows one at a
+  order it opened. Each row shows the agent's logo, its job (Feature,
+  Build, Verify…), its title and its session name. An agent names its job
+  with `lostty +job "Build"`: the royal when it starts, each helper as its
+  first step, as the open-terminal skill tells it. The job only labels the
+  row; it changes nothing the agent may do. Click a row to show that terminal; the card shows one at a
   time. A hidden terminal that waits for you says "ready" and glows in the
   zone's colour. A helper opened with `--branch` (its own worktree) still
   gets its own card.

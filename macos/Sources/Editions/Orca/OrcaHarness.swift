@@ -26,7 +26,9 @@ enum OrcaHarness {
         To tell another agent something, use SendMessage. To hand off work with nothing coming back, \
         use the lostty-open-terminal skill. For work that must come back, ask the owner or the \
         project's manager to put it on the board as a ticket. To show the owner a chart, table or diagram, \
-        write it as an HTML file and run `lostty +visual <file>`: it opens in a card beside you.
+        write it as an HTML file and run `lostty +visual <file>`: it opens in a card beside you. \
+        When you start work, name its kind with `lostty +job "<Feature|Refactor|Bug fix|Performance|Explore>"`: \
+        it shows on your terminal's row.
         """
 
     static let managerNews = "Lostty types news here when tickets move. Don't poll; end your turn."

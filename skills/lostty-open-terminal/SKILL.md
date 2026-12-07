@@ -12,6 +12,7 @@ The owner wants every new session on their screen, never a hidden subagent or a 
 
 1. **Write the directive to a file**, in your scratchpad. Make it self-contained: what to do and why, what's done
    already, where the code is, and what not to touch. The new session has none of your context.
+   End the directive with its job: `First run: lostty +job "<Build|Verify|Review|Fix|Test|Research|Docs>"`.
 2. **Run the command:**
 
        "${LOSTTY_BIN:-lostty}" +open-terminal <folder> --title <what it's for> --prompt-file <directive file>
@@ -28,8 +29,8 @@ The owner wants every new session on their screen, never a hidden subagent or a 
    - `--permission ask|edits|auto|full`: how freely it acts. Leave it out to use the owner's own settings.
 
    It prints `opened <session id> <name> pane <pane id>` and a `Next:` line once the terminal is on screen and
-   the agent has started. Run from a card on Lostty's canvas, the new terminal opens as a card beside yours, in
-   your zone.
+   the agent has started. Run from a card on Lostty's canvas: in your own worktree (no `--branch`), it joins your
+   card as a row under your title bar. With `--branch`, it opens as its own card beside yours, in your zone.
 3. **Tell the owner** a terminal opened, its folder, and what you asked it to do. To check on it later, read it:
    `tmux -L lostty capture-pane -p -t '<session id>'`.
 
