@@ -86,6 +86,14 @@ struct OrcaLaunchTests {
         #expect(OrcaTier.of([mine, spawned], parents: parents) == .royal)
     }
 
+    @Test func aJobReportNamesTheRowsJobAndOtherReportsDont() {
+        #expect(OrcaRowTitles.job(json: #"["job","Build"]"#) == "Build")
+        #expect(OrcaRowTitles.job(json: #"["job","  Verify "]"#) == "Verify")
+        #expect(OrcaRowTitles.job(json: #"["job"," "]"#) == nil)
+        #expect(OrcaRowTitles.job(json: #"["working","Karaoke"]"#) == nil)
+        #expect(OrcaRowTitles.job(json: "not json") == nil)
+    }
+
     @Test func aLineGoesFromEachRoyalCardToThePeasantsItOpened() {
         let king = UUID(), worker = UUID(), helper = UUID(), loner = UUID(), raced = UUID()
         let frames = (king: CGRect(x: 0, y: 0, width: 400, height: 300), worker: CGRect(x: 500, y: 0, width: 400, height: 300),

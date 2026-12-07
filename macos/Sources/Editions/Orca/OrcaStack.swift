@@ -109,27 +109,54 @@ enum OrcaStack {
     }
 }
 
-/// Orca: what a stack row says that its terminal doesn't: the title the
-/// royal gave a helper (`+open-terminal --title`), kept by pane in
-/// `rows.json`, since a card's own title is the royal's.
+/// Orca: what a stack row says that its terminal doesn't, kept by pane in
+/// `rows.json`: the title the royal gave a helper (`+open-terminal
+/// --title`), since a card's own title is the royal's, and the job its
+/// agent named (`+ticket job "Build"`).
 @MainActor
 final class OrcaRowTitles: ObservableObject {
     static let shared = OrcaRowTitles(url: OrcaData.folder.appendingPathComponent("rows.json"))
 
+    struct Row: Codable, Equatable {
+        var title: String?
+        var job: String?
+    }
+
     private let url: URL
-    @Published private(set) var titles: [String: String]
+    @Published private(set) var rows: [String: Row]
 
     init(url: URL) {
         self.url = url
-        titles = (try? JSONDecoder().decode([String: String].self, from: Data(contentsOf: url))) ?? [:]
+        rows = (try? JSONDecoder().decode([String: Row].self, from: Data(contentsOf: url))) ?? [:]
     }
 
     /// Pane `pane`'s title; panes no longer `open` are forgotten.
     func set(_ title: String, for pane: UUID, open: Set<String>) {
-        titles = titles.filter { open.contains($0.key) }
-        titles[pane.uuidString] = title
+        change(pane, open: open) { $0.title = title }
+    }
+
+    /// The job pane `pane`'s agent named; panes no longer `open` are
+    /// forgotten.
+    func setJob(_ job: String, for pane: UUID, open: Set<String>) {
+        change(pane, open: open) { $0.job = job }
+    }
+
+    private func change(_ pane: UUID, open: Set<String>, _ edit: (inout Row) -> Void) {
+        var next = rows.filter { open.contains($0.key) || $0.key == pane.uuidString }
+        edit(&next[pane.uuidString, default: Row()])
+        guard next != rows else { return }
+        rows = next
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? JSONEncoder().encode(titles).write(to: url, options: .atomic)
+        try? JSONEncoder().encode(rows).write(to: url, options: .atomic)
+    }
+
+    /// A `+ticket job` report's word, from its user var's JSON; nil for
+    /// any other report.
+    nonisolated static func job(json: String) -> String? {
+        guard let words = try? JSONDecoder().decode([String].self, from: Data(json.utf8)),
+              words.count == 2, words[0] == "job" else { return nil }
+        let job = words[1].trimmingCharacters(in: .whitespacesAndNewlines)
+        return job.isEmpty ? nil : String(job.prefix(24))
     }
 }
 
@@ -192,6 +219,13 @@ struct OrcaStackRowsContent: View {
             if let agent = agents.agents[pane.id] ?? CardController.launchedAgent(pane.title) {
                 AgentLogo(agent: agent, size: size + 1, ink: ink)
             }
+            if let job = titles.rows[pane.id.uuidString]?.job {
+                Text(job)
+                    .font(PaneFont.mono(size, .bold))
+                    .foregroundStyle(ink.opacity(shown || calling ? 1 : 0.7))
+                    .lineLimit(1)
+                    .fixedSize()
+            }
             Image(nsImage: OrcaBadgeArt.icon(royal ? .royal : .peasant, side: size + 3))
             Text(topic(of: pane, royal: royal))
                 .font(PaneFont.mono(size, shown || calling ? .semibold : .regular))
@@ -234,7 +268,7 @@ struct OrcaStackRowsContent: View {
     /// The row's title: the one its royal gave it, else its terminal's.
     private func topic(of pane: Ghostty.SurfaceView, royal: Bool) -> String {
         if royal, let title = card.titleOverride { return title }
-        if let title = titles.titles[pane.id.uuidString] { return title }
+        if let title = titles.rows[pane.id.uuidString]?.title { return title }
         let recap = RecapTitles.shared.titles[pane.id]
         return CardController.bareTopic(title: pane.title, claim: canvas?.featureClaims[pane.id]?.first, recap: recap)
     }

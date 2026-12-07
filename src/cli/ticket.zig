@@ -33,6 +33,8 @@ const verbs = [_]struct { name: []const u8, min: usize, max: usize }{
     .{ .name = "list", .min = 0, .max = 0 },
     .{ .name = "show", .min = 1, .max = 1 },
     .{ .name = "working", .min = 1, .max = 1 },
+    // Orca: the job word on the terminal's row in a stacked card.
+    .{ .name = "job", .min = 1, .max = 1 },
 };
 
 const usage =
@@ -43,6 +45,7 @@ const usage =
     \\       lostty +ticket list
     \\       lostty +ticket show <key>
     \\       lostty +ticket working "<feature>"
+    \\       lostty +ticket job "<word>"
     \\
 ;
 
@@ -52,7 +55,9 @@ const usage =
 /// TB-7 "why"`. A project's manager adds a ticket to a feature, `+ticket add
 /// Login "summary" "details"`, or moves one, `+ticket assign TB-7 Login`.
 /// An agent outside the project's domains says what it works on, `+ticket
-/// working "Karaoke"`, so the zone's other agents know.
+/// working "Karaoke"`, so the zone's other agents know. In the Orca
+/// edition an agent names its job, `+ticket job "Build"`, for its row in a
+/// card it shares with its royal.
 /// These write their arguments to the pane's terminal as the LOSTTY_TICKET
 /// user var, as +claude-state does, so the app knows which pane sent it,
 /// and print "sent" with the agent's next step. The app applies one only
@@ -182,6 +187,8 @@ test "ticket: parse takes each verb with its arguments only" {
     try t.expect(parse(&.{ "review", "TB-7" }) == null);
     try t.expect(parse(&.{ "working", "Karaoke" }) != null);
     try t.expect(parse(&.{"working"}) == null);
+    try t.expect(parse(&.{ "job", "Build" }) != null);
+    try t.expect(parse(&.{ "job", " " }) == null);
     try t.expect(parse(&.{ "review", "TB-7", "one", "two" }) == null);
     try t.expect(parse(&.{ "review", " ", "Added the button" }) == null);
     try t.expect(parse(&.{ "done", "TB-7", "Added the button" }) == null);
