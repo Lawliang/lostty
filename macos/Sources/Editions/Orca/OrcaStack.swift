@@ -233,6 +233,9 @@ struct OrcaStackRowsContent: View {
                 if job != nil || name != nil {
                     HStack(spacing: 10) {
                         if let job { Text(job).foregroundStyle(ink.opacity(0.7)) }
+                        // The mockup's crown or wool cap, a gap on each side.
+                        OrcaTierGlyph(royal: royal)
+                            .frame(width: royal ? 12 : 14, height: royal ? 10 : 11)
                         if let name { Text(name).foregroundStyle(ink.opacity(0.4)) }
                     }
                     .font(.system(size: 11.5, weight: .semibold))
@@ -263,6 +266,48 @@ struct OrcaStackRowsContent: View {
         if let title = titles.rows[pane.id.uuidString]?.title { return title }
         let recap = RecapTitles.shared.titles[pane.id]
         return CardController.bareTopic(title: pane.title, claim: canvas?.featureClaims[pane.id]?.first, recap: recap)
+    }
+}
+
+/// A row's tier, flat and small: a gold crown, or a peasant's brown wool
+/// cap (OrcaBadgeArt's shape without its shading).
+struct OrcaTierGlyph: View {
+    let royal: Bool
+
+    var body: some View {
+        Canvas { context, size in
+            if royal {
+                let scale = min(size.width / 10, size.height / 8)
+                var crown = Path()
+                for (index, point) in [(1, 7), (9, 7), (9.5, 1.5), (7, 4), (5, 0.5), (3, 4), (0.5, 1.5)].enumerated() {
+                    let at = CGPoint(x: point.0 * scale, y: point.1 * scale)
+                    if index == 0 { crown.move(to: at) } else { crown.addLine(to: at) }
+                }
+                crown.closeSubpath()
+                context.fill(crown, with: .color(Color(red: 0.92, green: 0.75, blue: 0.24)))
+            } else {
+                let scale = min(size.width / 64, size.height / 50)
+                context.translateBy(x: 32 * scale, y: 24 * scale)
+                context.scaleBy(x: scale, y: scale)
+                var cap = Path()
+                cap.move(to: CGPoint(x: -28, y: 12))
+                cap.addCurve(to: CGPoint(x: 2, y: -20), control1: CGPoint(x: -30, y: -8), control2: CGPoint(x: -16, y: -22))
+                cap.addCurve(to: CGPoint(x: 30, y: 8), control1: CGPoint(x: 16, y: -18), control2: CGPoint(x: 26, y: -6))
+                cap.addCurve(to: CGPoint(x: 22, y: 14), control1: CGPoint(x: 32, y: 16), control2: CGPoint(x: 26, y: 20))
+                cap.addCurve(to: CGPoint(x: 8, y: -2), control1: CGPoint(x: 18, y: 6), control2: CGPoint(x: 14, y: 0))
+                cap.addCurve(to: CGPoint(x: 14, y: 12), control1: CGPoint(x: 12, y: 6), control2: CGPoint(x: 14, y: 12))
+                cap.closeSubpath()
+                context.fill(cap, with: .color(Color(red: 0.647, green: 0.514, blue: 0.373)))
+                var brim = Path()
+                brim.move(to: CGPoint(x: -30, y: 10))
+                brim.addQuadCurve(to: CGPoint(x: 16, y: 12), control: CGPoint(x: -4, y: 18))
+                brim.addLine(to: CGPoint(x: 16, y: 18))
+                brim.addQuadCurve(to: CGPoint(x: -30, y: 16), control: CGPoint(x: -4, y: 24))
+                brim.closeSubpath()
+                context.fill(brim, with: .color(Color(red: 0.353, green: 0.255, blue: 0.176)))
+            }
+        }
+        .accessibilityLabel(royal ? "Royal" : "Peasant")
     }
 }
 
