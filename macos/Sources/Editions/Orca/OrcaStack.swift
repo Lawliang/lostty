@@ -12,8 +12,9 @@ import SwiftUI
 enum OrcaStack {
     /// Each row is as tall as a lone card's title bar, in its colors.
     static var rowHeight: CGFloat { CardView.headerHeight }
-    /// Air above the rows, and below them before the terminal.
-    static let topPadding: CGFloat = 4
+    /// Each row sits where a lone card's title does: no air above the
+    /// first, and air below the last before the terminal.
+    static let topPadding: CGFloat = 0
     static let bottomPadding: CGFloat = 16
 
     /// The card's terminals in row order; empty when it isn't a stack (a
@@ -250,8 +251,7 @@ struct OrcaStackRowsContent: View {
         }
         // A helper sits under its royal, indented.
         .padding(.leading, CardHeaderContent.titleInset + (royal ? 0 : 26))
-        // Clear of the card's dot (OrcaCardDot) on the right.
-        .padding(.trailing, 30)
+        .padding(.trailing, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
