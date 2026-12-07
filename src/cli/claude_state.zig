@@ -326,7 +326,12 @@ fn holdMessage(alloc: Allocator, pane: []const u8, input: std.json.Value, detail
     if (zoneFile(alloc, pane)) |file| if (file.members) |members| {
         const all = sleep.withSleepers(alloc, running, sleepers) catch running;
         if (zone.decide(to, members, all, worktrees(alloc)) == .deny and !allowedOnce(alloc, pane, to)) {
-            deny(alloc, zone.denyReason(alloc, to, file.zone) catch return);
+            const held = holdForAllow(alloc, pane, .{
+                .to = to,
+                .from = sleep.sender(running, zone.sessionId(input)),
+                .message = sleep.message(input) orelse "",
+            });
+            deny(alloc, zone.denyReason(alloc, to, file.zone, held) catch return);
             if (to.len <= protocol.denied_max) detail.denied = to;
             return;
         }
@@ -346,6 +351,18 @@ fn holdMessage(alloc: Allocator, pane: []const u8, input: std.json.Value, detail
         return;
     }
     deny(alloc, sleep.reason(alloc, to, detail.wake.?.message != null) catch return);
+}
+
+/// Keeps a message kept inside for the app's Allow Once to deliver;
+/// false when there's no text or it couldn't be written.
+fn holdForAllow(alloc: Allocator, pane: []const u8, held: zone.Held) bool {
+    if (held.message.len == 0 or held.message.len > speak.text_max) return false;
+    const path = paneFile(alloc, pane, .zone_held) orelse return false;
+    const json = std.json.Stringify.valueAlloc(alloc, held, .{ .emit_null_optional_fields = false }) catch return false;
+    const out = std.fs.createFileAbsolute(path, .{}) catch return false;
+    defer out.close();
+    out.writeAll(json) catch return false;
+    return true;
 }
 
 /// Prints Claude Code's deny of the tool call, with `reason`.

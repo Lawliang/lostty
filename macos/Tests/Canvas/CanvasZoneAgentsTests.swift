@@ -227,6 +227,21 @@ struct CanvasZoneAgentsTests {
             == ["TB-8 · Onboarding is ready for review: Added the welcome screen"])
     }
 
+    @Test func allowOnceTakesTheMessageTheHookKeptForThatTarget() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = CanvasZoneStore(panes: root.appendingPathComponent("handoff/panes"))
+        let pane = UUID()
+        try FileManager.default.createDirectory(at: store.panes, withIntermediateDirectories: true)
+        // As claude_state.zig writes it.
+        let url = store.panes.appendingPathComponent("\(pane.uuidString).zone.held")
+        try Data(#"{"to":"wt-5-a2","from":"wt-44-e6","message":"agy won't start"}"#.utf8).write(to: url)
+        #expect(store.takeHeld(pane, to: "wt-3-a5") == nil)
+        #expect(store.takeHeld(pane, to: "wt-5-a2") == CanvasZoneStore.Held(to: "wt-5-a2", from: "wt-44-e6", message: "agy won't start"))
+        // Taken: a second press delivers nothing twice.
+        #expect(store.takeHeld(pane, to: "wt-5-a2") == nil)
+    }
+
     @Test func theZoneFileIsJSONTheHooksRead() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
