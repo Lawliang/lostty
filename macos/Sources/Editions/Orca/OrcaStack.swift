@@ -162,13 +162,20 @@ final class OrcaRowTitles: ObservableObject {
 
 /// Orca: a stack card's header, in place of its one-row title: a row per
 /// terminal. Takes no clicks; the header picks the row (CardHeaderView).
+/// The row under the pointer, for its hover tint.
+@MainActor
+final class OrcaStackHover: ObservableObject {
+    @Published var pane: UUID?
+}
+
 final class OrcaStackRows: NSView {
     private let card: CardController
     private let host: PassthroughHostingView<OrcaStackRowsContent>
+    private let hover = OrcaStackHover()
 
     init(card: CardController, canvas: CanvasController) {
         self.card = card
-        host = PassthroughHostingView(rootView: OrcaStackRowsContent(card: card, canvas: canvas))
+        host = PassthroughHostingView(rootView: OrcaStackRowsContent(card: card, canvas: canvas, hover: hover))
         super.init(frame: .zero)
         addSubview(host)
     }
@@ -183,11 +190,31 @@ final class OrcaStackRows: NSView {
         super.layout()
         host.frame = bounds
     }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { point(event) }
+    override func mouseMoved(with event: NSEvent) { point(event) }
+    override func mouseExited(with event: NSEvent) { set(nil) }
+
+    private func point(_ event: NSEvent) {
+        let y = convert(event.locationInWindow, from: nil).y
+        set(isHidden ? nil : OrcaStack.row(at: y, rows: OrcaStack.rows(of: card))?.id)
+    }
+
+    private func set(_ pane: UUID?) {
+        if hover.pane != pane { hover.pane = pane }
+    }
 }
 
 struct OrcaStackRowsContent: View {
     @ObservedObject var card: CardController
     weak var canvas: CanvasController?
+    @ObservedObject var hover: OrcaStackHover
     @ObservedObject private var spawn = SpawnCap.shared
     @ObservedObject private var titles = OrcaRowTitles.shared
     @ObservedObject private var agents = PaneAgentModels.shared
@@ -253,6 +280,7 @@ struct OrcaStackRowsContent: View {
         .padding(.leading, CardHeaderContent.titleInset + (royal ? 0 : 26))
         .padding(.trailing, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.white.opacity(hover.pane == pane.id ? 0.06 : 0))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
