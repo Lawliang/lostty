@@ -150,8 +150,10 @@ final class CardView: NSView, CanvasStacked {
         tint.frame = bounds
         layer?.shadowPath = CGPath(
             roundedRect: bounds, cornerWidth: Self.cornerRadius, cornerHeight: Self.cornerRadius, transform: nil)
-        header.frame = NSRect(x: 0, y: 0, width: bounds.width, height: Self.headerHeight)
-        terminal.frame = NSRect(x: 0, y: Self.headerHeight, width: bounds.width, height: max(0, bounds.height - Self.headerHeight))
+        // Orca: a stack card's header has a row per terminal.
+        let headerHeight = OrcaStack.headerHeight(of: card)
+        header.frame = NSRect(x: 0, y: 0, width: bounds.width, height: headerHeight)
+        terminal.frame = NSRect(x: 0, y: headerHeight, width: bounds.width, height: max(0, bounds.height - headerHeight))
         for handle in handles { handle.frame = CanvasModel.handleFrame(for: handle.edges, in: bounds) }
         tier.frame = OrcaTierBadge.frame(in: bounds)
         rename?.frame = bounds
@@ -207,6 +209,7 @@ final class CardView: NSView, CanvasStacked {
     /// pane: tell it the card is hidden.
     func panesChanged() {
         tier.refresh()
+        needsLayout = true
         if mode == .hidden { applyMode() }
     }
 

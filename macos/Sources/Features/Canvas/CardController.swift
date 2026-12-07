@@ -215,6 +215,7 @@ final class CardController: BaseTerminalController {
     /// card first.
     override func focusSurface(_ view: Ghostty.SurfaceView) {
         if surfaceTree.contains(view) { canvas?.reveal(self) }
+        OrcaStack.reveal(view, in: self)
         super.focusSurface(view)
     }
 

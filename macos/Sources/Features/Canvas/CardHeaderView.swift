@@ -15,8 +15,12 @@ final class CardHeaderView: NSView {
     private let rename: CardRenameButton
     /// Orca: what the card's agents need.
     private let dot: OrcaCardDot
+    /// Orca: a row per terminal, when the card holds its royal's helpers.
+    private let stack: OrcaStackRows
     /// Where a drag started, and where the cards it moves were then.
     private var start: (point: CGPoint, origins: [UUID: CGPoint])?
+    /// Whether the press moved the card: a press that didn't picks a row.
+    private var dragged = false
 
     init(card: CardController, canvas: CanvasController) {
         self.card = card
@@ -24,11 +28,13 @@ final class CardHeaderView: NSView {
         let rename = CardRenameButton { [weak card] in card?.promptTabTitle() }
         self.rename = rename
         dot = OrcaCardDot(card: card)
+        stack = OrcaStackRows(card: card, canvas: canvas)
         content = PassthroughHostingView(rootView: CardHeaderContent(card: card) { rename.frame = $0 })
         super.init(frame: .zero)
         wantsLayer = true
         addSubview(content)
         addSubview(rename)
+        addSubview(stack)
         addSubview(dot)
     }
 
@@ -47,6 +53,11 @@ final class CardHeaderView: NSView {
     override func layout() {
         super.layout()
         content.frame = bounds
+        stack.frame = bounds
+        let stacked = !OrcaStack.rows(of: card).isEmpty
+        content.isHidden = stacked
+        stack.isHidden = !stacked
+        rename.isHidden = stacked || LosttyWindowStyle.isMockup
         dot.frame = OrcaCardDot.frame(in: bounds, zoom: enclosingScrollView?.magnification ?? 1)
     }
 
@@ -58,6 +69,7 @@ final class CardHeaderView: NSView {
         }
         guard let canvas, let point = documentPoint(event) else { return }
         start = (point, canvas.beginMove(card.id))
+        dragged = false
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -65,6 +77,7 @@ final class CardHeaderView: NSView {
         // Off the canvas, a lone card holds still while it counts down.
         guard start.origins.count > 1 || !CanvasUnmerge.shared.dragged(card, on: canvas) else { return }
         guard let point = documentPoint(event) else { return }
+        dragged = true
         canvas.move(start.origins, by: CGSize(width: point.x - start.point.x, height: point.y - start.point.y))
     }
 
@@ -73,6 +86,12 @@ final class CardHeaderView: NSView {
         start = nil
         CanvasUnmerge.shared.cancel()
         canvas?.endMove()
+        // Orca: a click on a stack's row shows its terminal.
+        let rows = OrcaStack.rows(of: card)
+        if !dragged, !rows.isEmpty,
+           let pane = OrcaStack.row(at: convert(event.locationInWindow, from: nil).y, rows: rows, shown: OrcaStack.shown(in: card)) {
+            OrcaStack.show(pane, in: card)
+        }
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {

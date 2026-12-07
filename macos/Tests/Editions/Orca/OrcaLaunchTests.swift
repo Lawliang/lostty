@@ -82,6 +82,8 @@ struct OrcaLaunchTests {
         // Split by its owner, it's still the terminal another one opened.
         #expect(OrcaTier.of([spawned, UUID()], parents: parents) == .peasant)
         #expect(OrcaTier.of([UUID()], parents: [:]) == .royal)
+        // Its helpers in its own card (OrcaStack) leave it royal.
+        #expect(OrcaTier.of([mine, spawned], parents: parents) == .royal)
     }
 
     @Test func aLineGoesFromEachRoyalCardToThePeasantsItOpened() {
