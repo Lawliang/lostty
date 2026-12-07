@@ -162,6 +162,15 @@ public enum TerminalAgent: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// What goes before a first message: agy takes a prompt only after
+    /// `-i` (or `-p`, which prints and quits); the others, bare.
+    var promptFlag: [String] {
+        switch self {
+        case .claude, .codex: []
+        case .agy: ["-i"]
+        }
+    }
+
     /// Settings for a Codex that Lostty types into: keys typed quickly
     /// aren't taken for a paste, and no update prompt waits at the start.
     /// Before any subcommand.
@@ -218,7 +227,7 @@ public enum TerminalAgent: String, Codable, CaseIterable, Sendable {
         let options = options.filter { chosen.contains($0.id) }.flatMap(\.arguments)
         let permission = permission.flatMap { setsPermission(options) ? nil : permissionArguments($0) } ?? []
         let model = (model ?? defaultModelID).flatMap { AgentModel.isName($0) ? [modelFlag, $0] : nil } ?? []
-        let prompt = promptFile.map { ["\"$(cat \(TmuxRemote.shellQuote($0)))\""] } ?? []
+        let prompt = promptFile.map { promptFlag + ["\"$(cat \(TmuxRemote.shellQuote($0)))\""] } ?? []
         return ([command] + drivenArguments + options + permission + model + prompt).joined(separator: " ")
     }
 }

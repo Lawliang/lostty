@@ -93,6 +93,10 @@ struct NewTerminalTests {
         #expect(NewTerminalRequest(encoded: gemini.encoded)?.startCommand
             == "agy --continue --dangerously-skip-permissions --model gemini-4-neon-medium")
         #expect(TerminalAgent.agy.commandLine([], model: "gemini-4-neon-high") == "agy --model gemini-4-neon-high")
+        // agy reads a first message only after -i.
+        #expect(TerminalAgent.agy.commandLine([], promptFile: "/p.txt")
+            == #"agy --model gemini-4-neon-medium -i "$(cat '/p.txt')""#)
+        #expect(!TerminalAgent.claude.commandLine([], promptFile: "/p.txt").contains(" -i "))
         // An agent this version doesn't know: not a request it can act on.
         #expect(NewTerminalRequest(encoded: #"{"id":"0123456789ab","folder":"/x","agent":"gemini"}"#) == nil)
     }
