@@ -13,6 +13,16 @@ struct ClaudeUsageReport: Equatable {
         var size: Int
 
         var percent: Double { size > 0 ? Double(used) / Double(size) * 100 : 0 }
+
+        /// How far toward auto-compact, 0...100. Claude Code doesn't
+        /// report where it compacts: an estimate, the window less the
+        /// room it keeps for its reply and a safety margin.
+        var compactPercent: Double {
+            let point = max(Double(size) * 0.5, Double(size) - Self.compactReserve)
+            return point > 0 ? min(100, Double(used) / point * 100) : 0
+        }
+
+        static let compactReserve: Double = 33_000
     }
 
     struct Limit: Equatable, Codable {

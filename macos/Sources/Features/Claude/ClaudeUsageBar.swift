@@ -142,7 +142,8 @@ struct ClaudeUsageBar: View {
     /// in amber, only while one is high.
     private func meters(_ style: ClaudeUsageFit.Style) -> some View {
         let context = pane.flatMap { usage.contexts[$0] }
-        let percent = context?.percent ?? 0
+        // The ring fills toward auto-compact, not the whole window.
+        let percent = context?.compactPercent ?? 0
         let full = percent >= 80
         return HStack(spacing: 6) {
             if hasSession {
@@ -156,7 +157,7 @@ struct ClaudeUsageBar: View {
                     .frame(width: 11, height: 11)
                     Text(ClaudeUsageFormat.thousands(context?.used ?? 0)).foregroundColor(full ? Self.hot : ink.opacity(0.9))
                 }
-                .help("Context: \(ClaudeUsageFormat.percent(percent)) of the window used"))
+                .help("Context: about \(ClaudeUsageFormat.percent(percent)) of the way to auto-compact"))
             }
             if let resources, Self.isHot(resources) {
                 chip(HStack(spacing: 5) {
