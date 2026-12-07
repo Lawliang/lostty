@@ -95,6 +95,22 @@ struct RecapTitlesTests {
         #expect(!CardController.titleIsClaude("zsh"))
     }
 
+    @MainActor @Test func aRestartKeepsEachCardsRecapTitle() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("recap-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let pane = UUID(), gone = UUID()
+        try JSONEncoder().encode([pane.uuidString: "Photos in chats", gone.uuidString: "Old work"]).write(to: url)
+        let titles = RecapTitles(store: url)
+        #expect(titles.titles[pane] == "Photos in chats")
+        // A conversation that ended loses its title, for good.
+        titles.forget(gone)
+        #expect(RecapTitles(store: url).titles[gone] == nil)
+        // Quitting closes every pane, but their titles stay for the next launch.
+        titles.quit()
+        titles.forget(pane)
+        #expect(RecapTitles(store: url).titles[pane] == "Photos in chats")
+    }
+
     @MainActor @Test func anAgentsStartLineTitlesTheCardWithItsName() {
         let line = #"agy --mode auto -i "$(cat /x/directive.md)""#
         #expect(CardController.launchedAgent(line) == .agy)

@@ -43,12 +43,16 @@ extension CanvasController {
             guard let self, let listed else { return }
             let mine = Set(cards.flatMap { $0.surfaceTree.map(\.id) })
             let skins = SkinsRuntime.shared.manager
+            var named = false
             for facts in Self.paneFacts(listed, ownedBy: pid) where mine.contains(facts.surface) {
                 if skins.panes[facts.surface]?.pwd == nil { skins.pwdChanged(facts.surface, pwd: facts.folder) }
                 if PaneAgentModels.shared.agents[facts.surface] == nil, let agent = Self.agent(running: facts.command) {
                     PaneAgentModels.shared.saw(facts.surface, agent)
+                    named = true
                 }
             }
+            // Its name, from its tmux session, shows once its agent is known.
+            if named { for card in cards { card.applyTitleToWindow() } }
         }
     }
 }
