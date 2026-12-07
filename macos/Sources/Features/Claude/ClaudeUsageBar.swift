@@ -124,7 +124,7 @@ struct ClaudeUsageBar: View {
     /// The chips in a style: their text, padding and the space between.
     private func metersWidth(_ style: ClaudeUsageFit.Style) -> CGFloat {
         var width: CGFloat = 0
-        if hasSession { width += 16 + 19 + ClaudeUsageFont.width("100%") }
+        if hasSession { width += 16 + 19 + ClaudeUsageFont.width("1000K") }
         if let resources, Self.isHot(resources) {
             width += 6 + 16 + 44 + ClaudeUsageFont.width(ClaudeUsageFormat.percent(resources.cpu) + PaneResourceMath.memory(resources.memory))
         }
@@ -138,10 +138,11 @@ struct ClaudeUsageBar: View {
 
     private static let hot = Color(red: 0.92, green: 0.75, blue: 0.24)
 
-    /// Context as a ring and a percent, always; CPU and memory beside it,
+    /// Context as a ring and its tokens (84K), always; CPU and memory beside it,
     /// in amber, only while one is high.
     private func meters(_ style: ClaudeUsageFit.Style) -> some View {
-        let percent = pane.flatMap { usage.contexts[$0] }?.percent ?? 0
+        let context = pane.flatMap { usage.contexts[$0] }
+        let percent = context?.percent ?? 0
         let full = percent >= 80
         return HStack(spacing: 6) {
             if hasSession {
@@ -153,9 +154,9 @@ struct ClaudeUsageBar: View {
                             .rotationEffect(.degrees(-90))
                     }
                     .frame(width: 11, height: 11)
-                    Text(ClaudeUsageFormat.percent(percent)).foregroundColor(full ? Self.hot : ink.opacity(0.9))
+                    Text(ClaudeUsageFormat.thousands(context?.used ?? 0)).foregroundColor(full ? Self.hot : ink.opacity(0.9))
                 }
-                .help("Context: \(contextText(style))"))
+                .help("Context: \(ClaudeUsageFormat.percent(percent)) of the window used"))
             }
             if let resources, Self.isHot(resources) {
                 chip(HStack(spacing: 5) {
