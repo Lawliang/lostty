@@ -124,7 +124,7 @@ struct ClaudeUsageBar: View {
     /// The chips in a style: their text, padding and the space between.
     private func metersWidth(_ style: ClaudeUsageFit.Style) -> CGFloat {
         var width: CGFloat = 0
-        if hasSession { width += 16 + 19 + ClaudeUsageFont.width("1000K") }
+        if hasSession { width += 16 + 19 + ClaudeUsageFont.width("1000K/1000K") }
         if let resources, Self.isHot(resources) {
             width += 6 + 16 + 44 + ClaudeUsageFont.width(ClaudeUsageFormat.percent(resources.cpu) + PaneResourceMath.memory(resources.memory))
         }
@@ -156,6 +156,7 @@ struct ClaudeUsageBar: View {
                     }
                     .frame(width: 11, height: 11)
                     Text(ClaudeUsageFormat.thousands(context?.used ?? 0)).foregroundColor(full ? Self.hot : ink.opacity(0.9))
+                        + Text("/" + ClaudeUsageFormat.thousands(context?.compactPoint ?? 0)).foregroundColor(ink.opacity(0.5))
                 }
                 .help("Context: about \(ClaudeUsageFormat.percent(percent)) of the way to auto-compact"))
             }
