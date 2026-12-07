@@ -294,6 +294,8 @@ struct CardHeaderContent: View {
     /// The agent the focused pane's hooks report; only this card's pane,
     /// so a change elsewhere doesn't redraw it.
     @State private var hookAgent: TerminalAgent?
+    /// Whether the focused pane's agent is working, for the shader.
+    @State private var working = false
     let pencilMoved: (CGRect) -> Void
 
     init(card: CardController, pencilMoved: @escaping (CGRect) -> Void) {
@@ -343,6 +345,18 @@ struct CardHeaderContent: View {
         .padding(.leading, Self.titleInset)
         .padding(.trailing, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Its agent is working: the character shader drifts behind the
+        // left of the title bar, as on a stack's rows.
+        .background(alignment: .leading) {
+            GeometryReader { geometry in
+                OrcaWorkingShader(working: working, seed: Double(abs(card.id.hashValue % 1000)) / 10)
+                    .frame(width: min(140, geometry.size.width * 0.46), height: geometry.size.height)
+            }
+        }
+        .onReceive(ClaudeRuntime.shared.$phases) { phases in
+            let now: Bool = if let pane = sidebar.focusedSurfaceID, case .racing = phases[pane] { true } else { false }
+            if working != now { working = now }
+        }
         .coordinateSpace(name: Self.space)
         .onReceive(PaneAgentModels.shared.$agents) { _ in readAgent() }
         .onReceive(PaneSleep.shared.$phases) { _ in readAgent() }
