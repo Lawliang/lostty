@@ -358,7 +358,7 @@ struct OrcaBarPills: View {
 
     var body: some View {
         ScrollView(.horizontal) {
-            HStack(alignment: .top, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
                 Text("Drag to add or move tabs")
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(.white)
