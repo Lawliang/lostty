@@ -1,0 +1,494 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+
+/// Orca: one bottom bar's edit mode and the drag in it. Not saved: the
+/// bar's modules are (`OrcaBarStore`). Editing shows the modules the bar
+/// lacks as pills under the card; a drag from a pill or from the bar
+/// carries a pill under the pointer and previews where it would land.
+@MainActor
+final class OrcaBarEdit: ObservableObject {
+    struct Target: Equatable {
+        let lane: OrcaBarGroups.Lane
+        let index: Int
+    }
+
+    @Published private(set) var editing = false
+    /// The pills are down; false while they slide back up.
+    @Published private(set) var pillsOpen = false
+    @Published private(set) var dragging: OrcaBarModule?
+    /// The drag started on a module in the bar, not on a pill.
+    @Published private(set) var fromInstalled = false
+    @Published private(set) var target: Target?
+    /// A module from the bar is held outside the card: a drop removes it.
+    @Published private(set) var outside = false
+
+    /// Where the bar's modules, drop targets and lanes are, in the bar.
+    var frames: [String: CGRect] = [:]
+    var laneFrames: [OrcaBarGroups.Lane: CGRect] = [:]
+    weak var anchor: OrcaBarAnchorView?
+
+    private let store = OrcaBarStore.shared
+    private let pills = OrcaFloat(), ghost = OrcaFloat(), tip = OrcaFloat(), hint = OrcaFloat()
+    private var monitors: [Any] = []
+    private var follow: Timer?
+    /// Escape ended the drag; the press is still down.
+    private var cancelled = false
+    private var tipOwner: String?
+
+    static let pillsHeight: CGFloat = 8 + 34 + 25
+    static let slideIn = Animation.timingCurve(0.2, 0.75, 0.25, 1, duration: 0.17)
+
+    func toggle() {
+        if editing { end() } else { begin() }
+    }
+
+    private func begin() {
+        guard let window = anchor?.window else { return }
+        hideTip()
+        editing = true
+        pills.show(OrcaBarPills(edit: self), in: window, interactive: true)
+        placePills()
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.editing else { return }
+            self.pillsOpen = true
+        }
+        monitors = [
+            NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, event.keyCode == 53 else { return event }
+                if self.dragging != nil { self.cancelDrag() } else { self.end() }
+                return nil
+            },
+            // A click outside the bar and its pills ends the edit.
+            NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+                guard let self else { return event }
+                let point = event.window.map { $0.convertPoint(toScreen: event.locationInWindow) } ?? NSEvent.mouseLocation
+                let inBar = self.anchor?.onScreen?.contains(point) ?? false
+                if !inBar, !(self.pills.frame?.contains(point) ?? false) { self.end() }
+                return event
+            },
+        ].compactMap { $0 }
+        // The card may move or zoom under the pills.
+        follow = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.placePills() }
+        }
+    }
+
+    func end() {
+        guard editing else { return }
+        resetDrag()
+        editing = false
+        pillsOpen = false
+        monitors.forEach(NSEvent.removeMonitor)
+        monitors = []
+        follow?.invalidate()
+        follow = nil
+        // Once the pills have slid back up.
+        let wait = 0.19 + 0.04 * Double(max(0, store.groups.available.count - 1))
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+            guard let self, !self.editing else { return }
+            self.pills.hide()
+        }
+    }
+
+    private func placePills() {
+        guard editing, let anchor, anchor.window != nil, let card = anchor.cardOnScreen else { return end() }
+        pills.place(NSRect(x: card.minX, y: card.minY - Self.pillsHeight, width: card.width, height: Self.pillsHeight))
+    }
+
+    // MARK: Removing
+
+    func remove(_ module: OrcaBarModule) {
+        withAnimation(Self.slideIn) { store.update { $0.remove(module) } }
+    }
+
+    // MARK: Dragging
+
+    /// The pointer moved with `module` held, from the bar (`installed`) or
+    /// from a pill.
+    func dragChanged(_ module: OrcaBarModule, installed: Bool) {
+        guard editing, !cancelled, let anchor, let window = anchor.window else { return }
+        let mouse = NSEvent.mouseLocation
+        if dragging == nil {
+            hideTip()
+            dragging = module
+            fromInstalled = installed
+            ghost.show(OrcaBarPill(module: module, lit: true), in: window, interactive: false)
+        }
+        if let size = ghost.frame?.size {
+            ghost.place(NSRect(x: mouse.x - size.width / 2, y: mouse.y - size.height / 2, width: size.width, height: size.height))
+        }
+        guard let card = anchor.cardOnScreen, let point = anchor.local(mouse) else { return }
+        let nowOutside = fromInstalled && !card.contains(mouse)
+        if nowOutside != outside {
+            outside = nowOutside
+            pills.setHidden(nowOutside)
+            if nowOutside, let bar = anchor.onScreen {
+                let size = hint.show(OrcaBarHint(), in: window, interactive: false)
+                hint.place(NSRect(x: bar.midX - size.width / 2, y: bar.minY - 2 - size.height, width: size.width, height: size.height))
+            } else {
+                hint.hide()
+            }
+        }
+        var next: Target?
+        if anchor.bounds.contains(point) {
+            let lane = lane(at: point.x)
+            // Over the gap it opened, it stays: the gap moving under the
+            // pointer would otherwise flip it back and forth.
+            if let target, target.lane == lane, let gap = frames["target." + lane.rawValue], gap.minX...gap.maxX ~= point.x {
+                next = target
+            } else {
+                let midpoints = store.groups[lane].filter { $0 != module }.compactMap { frames[$0.rawValue]?.midX }
+                next = Target(lane: lane, index: OrcaBarGroups.insertionIndex(x: point.x, midpoints: midpoints, reversed: lane == .right))
+            }
+        }
+        if next != target {
+            withAnimation(OrcaLook.slide) { target = next }
+        }
+    }
+
+    /// The press ended: on a target the module lands there; a module from
+    /// the bar let go outside the card is removed; anywhere else nothing
+    /// changes.
+    func dragEnded() {
+        defer { cancelled = false }
+        guard let module = dragging, !cancelled else { return resetDrag() }
+        let target = target, removes = outside && fromInstalled
+        withAnimation(Self.slideIn) {
+            if let target {
+                store.update { $0.place(module, in: target.lane, at: target.index) }
+            } else if removes {
+                store.update { $0.remove(module) }
+            }
+            resetDrag()
+        }
+    }
+
+    private func cancelDrag() {
+        cancelled = true
+        withAnimation(OrcaLook.slide) { resetDrag() }
+    }
+
+    private func resetDrag() {
+        dragging = nil
+        fromInstalled = false
+        target = nil
+        outside = false
+        ghost.hide()
+        hint.hide()
+        pills.setHidden(false)
+    }
+
+    /// The lane a drag at `x` is over: whichever side of the middle of the
+    /// room between them.
+    private func lane(at x: CGFloat) -> OrcaBarGroups.Lane {
+        let leftEnd = laneFrames[.left]?.maxX ?? 0
+        let rightStart = laneFrames[.right]?.minX ?? anchor?.bounds.maxX ?? 0
+        return x < (leftEnd + rightStart) / 2 ? .left : .right
+    }
+
+    /// How wide a drop target for `module` is: its own width and a little.
+    func targetWidth(_ module: OrcaBarModule) -> CGFloat {
+        let own = frames[module.rawValue]?.width ?? OrcaBarPill.estimate(module)
+        return max(34, own + 8)
+    }
+
+    // MARK: The usage ring's tip
+
+    /// Shows `text` over (or under) `frame`, a rect in the bar.
+    func showTip(_ text: String, owner: String, at frame: CGRect, above: Bool) {
+        guard !editing, let anchor, let window = anchor.window else { return }
+        tipOwner = owner
+        let rect = window.convertToScreen(anchor.convert(frame, to: nil))
+        let size = tip.show(OrcaBarTip(text: text), in: window, interactive: false)
+        tip.place(NSRect(
+            x: rect.minX, y: above ? rect.maxY + 7 : rect.minY - 7 - size.height, width: size.width, height: size.height))
+    }
+
+    func hideTip(owner: String? = nil) {
+        guard owner == nil || owner == tipOwner else { return }
+        tipOwner = nil
+        tip.hide()
+    }
+}
+
+/// A borderless panel over the window, for what the bar shows outside its
+/// card: the pills, the pill under the pointer, a tip.
+@MainActor
+final class OrcaFloat {
+    private var panel: NSPanel?
+
+    var frame: NSRect? { panel?.frame }
+
+    /// Shows `view`, at its own size until placed.
+    @discardableResult
+    func show<Content: View>(_ view: Content, in parent: NSWindow, interactive: Bool) -> CGSize {
+        let host = NSHostingView(rootView: view)
+        let size = host.fittingSize
+        let panel = self.panel ?? {
+            let panel = NSPanel(
+                contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel],
+                backing: .buffered, defer: false)
+            panel.isOpaque = false
+            panel.backgroundColor = .clear
+            panel.hasShadow = false
+            panel.level = .floating
+            parent.addChildWindow(panel, ordered: .above)
+            self.panel = panel
+            return panel
+        }()
+        panel.ignoresMouseEvents = !interactive
+        panel.contentView = host
+        panel.setContentSize(size)
+        return size
+    }
+
+    func place(_ frame: NSRect) {
+        guard let panel, panel.frame != frame else { return }
+        panel.setFrame(frame, display: true)
+    }
+
+    func setHidden(_ hidden: Bool) {
+        panel?.alphaValue = hidden ? 0 : 1
+    }
+
+    func hide() {
+        guard let panel else { return }
+        panel.parent?.removeChildWindow(panel)
+        panel.orderOut(nil)
+        self.panel = nil
+    }
+}
+
+/// Fills the bar, to say where it and its card are on screen.
+final class OrcaBarAnchorView: NSView {
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    var onScreen: NSRect? {
+        window?.convertToScreen(convert(bounds, to: nil))
+    }
+
+    /// The card it's in; a window's whole content when it isn't on a canvas.
+    var cardOnScreen: NSRect? {
+        var view: NSView? = self
+        while let next = view, !(next is CardView) { view = next.superview }
+        guard let card = view ?? window?.contentView else { return nil }
+        return window?.convertToScreen(card.convert(card.bounds, to: nil))
+    }
+
+    /// A screen point in the bar, from its top left.
+    func local(_ screen: NSPoint) -> CGPoint? {
+        window.map { convert($0.convertPoint(fromScreen: screen), from: nil) }
+    }
+}
+
+struct OrcaBarAnchor: NSViewRepresentable {
+    let edit: OrcaBarEdit
+
+    func makeNSView(context: Context) -> OrcaBarAnchorView {
+        let view = OrcaBarAnchorView()
+        edit.anchor = view
+        return view
+    }
+
+    func updateNSView(_ view: OrcaBarAnchorView, context: Context) {
+        edit.anchor = view
+    }
+}
+
+/// A module as a pill: under the card while the bar is edited, and under
+/// the pointer in a drag.
+struct OrcaBarPill: View {
+    let module: OrcaBarModule
+    let lit: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            icon.frame(width: 20, height: 20).foregroundStyle(OrcaLook.meta)
+            Text(module.name).font(.system(size: 13)).foregroundStyle(OrcaLook.text)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(lit ? OrcaLook.tint : OrcaLook.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .fixedSize()
+    }
+
+    @ViewBuilder private var icon: some View {
+        switch module {
+        case .model: OrcaBarArt.stroked(OrcaBarArt.model, width: 1.25 * 20 / 16)
+        case .wand: OrcaBarArt.stroked(OrcaBarArt.wand, width: 1.25 * 20 / 16)
+        default: OrcaBarArt.stroked(OrcaBarArt.cpu, width: 1.2 * 20 / 16)
+        }
+    }
+
+    /// About how wide `module` is in the bar, before it has been there.
+    static func estimate(_ module: OrcaBarModule) -> CGFloat {
+        switch module {
+        case .usage: 30
+        case .model: 104
+        case .wand: 66
+        case .context: 96
+        case .cpu: 52
+        case .ram: 70
+        }
+    }
+}
+
+/// The modules the bar lacks, as pills that drop down from behind the
+/// card's bottom edge, one after another.
+struct OrcaBarPills: View {
+    @ObservedObject var edit: OrcaBarEdit
+    @ObservedObject private var store = OrcaBarStore.shared
+    @State private var hovered: OrcaBarModule?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(alignment: .top, spacing: 8) {
+                ForEach(Array(store.groups.available.enumerated()), id: \.element) { index, module in
+                    let lit = hovered == module && edit.dragging == nil
+                    OrcaBarPill(module: module, lit: hovered == module)
+                        .overlay(alignment: .bottom) {
+                            Text("Drag to add")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.top, 3)
+                                .offset(y: lit ? 0 : -20)
+                                .opacity(lit ? 1 : 0)
+                                .frame(width: 110, height: 22, alignment: .top)
+                                .clipped()
+                                .offset(y: 22)
+                                .animation(reduceMotion ? nil : .timingCurve(0.2, 0.75, 0.25, 1, duration: 0.14), value: lit)
+                                .allowsHitTesting(false)
+                        }
+                        .animation(OrcaLook.quick, value: hovered)
+                        .onHover { inside in
+                            if inside { hovered = module } else if hovered == module { hovered = nil }
+                        }
+                        .gesture(DragGesture(minimumDistance: 3)
+                            .onChanged { _ in edit.dragChanged(module, installed: false) }
+                            .onEnded { _ in edit.dragEnded() })
+                        .offset(y: edit.pillsOpen ? 0 : -48)
+                        .opacity(edit.pillsOpen ? 1 : 0)
+                        .animation(
+                            reduceMotion ? nil : OrcaBarEdit.slideIn.delay(Double(index) * 0.04), value: edit.pillsOpen)
+                        .accessibilityLabel("\(module.name): drag to add")
+                }
+            }
+            .padding(.top, 8)
+            .padding(.bottom, 25)
+        }
+        .scrollIndicators(.hidden)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: OrcaBarEdit.pillsHeight, alignment: .top)
+    }
+}
+
+/// Under the bar while a module from it is held outside the card.
+struct OrcaBarHint: View {
+    var body: some View {
+        Text("Drop outside to remove")
+            .font(.system(size: 11.5, weight: .semibold))
+            .foregroundStyle(OrcaLook.meta)
+            .fixedSize()
+    }
+}
+
+struct OrcaBarTip: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 11))
+            .foregroundStyle(OrcaLook.text)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .background(Color(red: 0x30 / 255, green: 0x2D / 255, blue: 0x35 / 255), in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(red: 0x49 / 255, green: 0x44 / 255, blue: 0x4F / 255)))
+            .fixedSize()
+    }
+}
+
+/// A menu at the pointer, each item running its own closure.
+@MainActor
+final class OrcaMenu: NSObject {
+    struct Item {
+        let title: String
+        let checked: Bool
+        let action: () -> Void
+    }
+
+    private var actions: [() -> Void] = []
+
+    /// Shows `items` (nil is a separator) and waits for a pick.
+    static func pop(_ items: [Item?]) {
+        guard let event = NSApp.currentEvent, let view = event.window?.contentView else { return }
+        let holder = OrcaMenu()
+        let menu = NSMenu()
+        for item in items {
+            guard let item else {
+                menu.addItem(.separator())
+                continue
+            }
+            let entry = NSMenuItem(title: item.title, action: #selector(run(_:)), keyEquivalent: "")
+            entry.target = holder
+            entry.tag = holder.actions.count
+            entry.state = item.checked ? .on : .off
+            holder.actions.append(item.action)
+            menu.addItem(entry)
+        }
+        NSMenu.popUpContextMenu(menu, with: event, for: view)
+    }
+
+    @objc private func run(_ sender: NSMenuItem) {
+        actions[sender.tag]()
+    }
+}
+
+/// The design's icons, from its SVG path data, each in a 16 point box
+/// (the hand: 20 points from 2, 3).
+enum OrcaBarArt {
+    static let model = OrcaSVG.path("M8 1.5v13M1.5 8h13M3.4 3.4l9.2 9.2m0-9.2-9.2 9.2")
+    static let wand = OrcaSVG.path("m3 13 8-8 2 2-8 8zM3 2v4M1 4h4M12 1v4m-2-2h4M12 11v4m-2-2h4")
+    static let chevron = OrcaSVG.path("m2 4 3 3 3-3")
+    static let context: Path = {
+        var path = Path(ellipseIn: CGRect(x: 2.5, y: 2.5, width: 11, height: 11))
+        path.addPath(OrcaSVG.path("M8 2.5v5.5h5.5"))
+        return path
+    }()
+    static let cpu: Path = {
+        var path = Path(roundedRect: CGRect(x: 4, y: 4, width: 8, height: 8), cornerRadius: 1.3)
+        path.addRoundedRect(in: CGRect(x: 6.5, y: 6.5, width: 3, height: 3), cornerSize: CGSize(width: 0.4, height: 0.4))
+        path.addPath(OrcaSVG.path("M6 2v2m4-2v2M6 12v2m4-2v2M2 6h2m-2 4h2m8-4h2m-2 4h2"))
+        return path
+    }()
+    static let ram: Path = {
+        var path = Path(roundedRect: CGRect(x: 2, y: 4, width: 12, height: 7), cornerRadius: 1.2)
+        path.addPath(OrcaSVG.path("M5 6.5v2M8 6.5v2m3-2v2M4 11v2m3-2v2m3-2v2m3-2v2"))
+        return path
+    }()
+    static let hand = OrcaSVG.path(
+        "M6.2 10V7.1a2 2 0 0 1 3.8-.8 2.1 2.1 0 0 1 4-.5 2 2 0 0 1 3.8 1 2 2 0 0 1 3.2 1.7v5.8c0 4.3-2.7 7.2-6.8 7.2h-2.7"
+            + "c-3 0-5-1.7-6.5-4.2l-2.3-3.8a2.1 2.1 0 0 1 3.5-2.3l2.7 3a.75.75 0 0 0 1.1-1L7.6 10.5a3.1 3.1 0 0 0-1.4-.5Z")
+    static let knuckles = OrcaSVG.path("M10 7.2v2.5m4-3v3m3.8-2.1v2.1")
+
+    /// `path`, drawn in a 16 point box, as a line `width` wide in the
+    /// view's own size.
+    static func stroked(_ path: Path, box: CGFloat = 16, width: CGFloat) -> some View {
+        OrcaGlyph(path: path, box: CGRect(x: 0, y: 0, width: box, height: box))
+            .stroke(style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+    }
+}
+
+/// A path drawn in `box`, scaled to the view.
+struct OrcaGlyph: Shape {
+    let path: Path
+    let box: CGRect
+
+    func path(in rect: CGRect) -> Path {
+        path.applying(CGAffineTransform(translationX: -box.minX, y: -box.minY))
+            .applying(CGAffineTransform(scaleX: rect.width / box.width, y: rect.height / box.height))
+    }
+}
+#endif
