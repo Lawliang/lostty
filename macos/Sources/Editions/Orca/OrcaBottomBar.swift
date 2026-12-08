@@ -226,9 +226,8 @@ struct OrcaBottomBar: View {
     private func moduleView(_ module: OrcaBarModule, collapsed: Bool) -> some View {
         HStack(spacing: 0) {
             HStack(spacing: 0) {
-                face(module)
-                // A closed hand between the artwork and the X: this is what drags.
-                control(shown: edit.editing && hoverFace == module && edit.dragging == nil) {
+                // A closed hand left of the artwork: this is what drags.
+                control(shown: edit.editing && hoverFace == module && edit.dragging == nil, fromLeading: false) {
                     ZStack {
                         OrcaGlyph(path: OrcaBarArt.hand, box: CGRect(x: 2, y: 3, width: 20, height: 20)).fill(OrcaLook.meta)
                         OrcaGlyph(path: OrcaBarArt.knuckles, box: CGRect(x: 2, y: 3, width: 20, height: 20))
@@ -236,6 +235,12 @@ struct OrcaBottomBar: View {
                     }
                     .frame(width: 20, height: 20)
                 }
+                face(module)
+            }
+            // The hand pushes the artwork from under the pointer: the pair
+            // keeps the hover, so the hand doesn't flicker.
+            .onHover { inside in
+                if !inside, hoverFace == module { hoverFace = nil }
             }
             .contentShape(Rectangle())
             .gesture(
@@ -268,21 +273,24 @@ struct OrcaBottomBar: View {
         .opacity(collapsed ? 0 : 1)
     }
 
-    /// A 22 point control that slides out from the artwork's side.
-    private func control(shown: Bool, @ViewBuilder _ content: () -> some View) -> some View {
+    /// A 22 point control that slides out from the artwork's side: the X
+    /// on its right, the hand on its left.
+    private func control(shown: Bool, fromLeading: Bool = true, @ViewBuilder _ content: () -> some View) -> some View {
         content()
             .frame(width: 22, height: 30)
-            .offset(x: shown ? 0 : -22)
-            .frame(width: shown ? 22 : 0, height: 30, alignment: .leading)
+            .offset(x: shown ? 0 : fromLeading ? -22 : 22)
+            .frame(width: shown ? 22 : 0, height: 30, alignment: fromLeading ? .leading : .trailing)
             .clipped()
             .opacity(shown ? 1 : 0)
             .allowsHitTesting(shown)
             .animation(reduceMotion ? nil : OrcaLook.slide, value: shown)
     }
 
+    /// The pointer came onto `module`'s artwork; leaving it and its hand
+    /// ends the hover (`moduleView`).
     private func hovers(_ module: OrcaBarModule) -> (Bool) -> Void {
         { inside in
-            if inside { hoverFace = module } else if hoverFace == module { hoverFace = nil }
+            if inside { hoverFace = module }
         }
     }
 
