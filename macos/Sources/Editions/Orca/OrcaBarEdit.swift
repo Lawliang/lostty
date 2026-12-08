@@ -69,9 +69,17 @@ final class OrcaBarEdit: ObservableObject {
             },
         ].compactMap { $0 }
         // The card may move or zoom under the pills.
-        follow = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.placePills() }
+        let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.placePills()
+                // Escape with the pointer held still.
+                if self.dragging != nil, CGEventSource.keyState(.combinedSessionState, key: 53) { self.cancelDrag() }
+            }
         }
+        // Common modes: it must tick while a press holds the event loop.
+        RunLoop.main.add(timer, forMode: .common)
+        follow = timer
     }
 
     func end() {
@@ -108,12 +116,16 @@ final class OrcaBarEdit: ObservableObject {
     /// from a pill.
     func dragChanged(_ module: OrcaBarModule, installed: Bool) {
         guard editing, !cancelled, let anchor, let window = anchor.window else { return }
+        // A press holds the event loop, so Escape never reaches the key
+        // monitor: its key is read here, as the pointer moves.
+        if dragging != nil, CGEventSource.keyState(.combinedSessionState, key: 53) { return cancelDrag() }
         let mouse = NSEvent.mouseLocation
         if dragging == nil {
             hideTip()
             dragging = module
             fromInstalled = installed
-            ghost.show(OrcaBarPill(module: module, lit: true), in: window, interactive: false)
+            // The resting pill: the lit one is the edited bar's own color.
+            ghost.show(OrcaBarPill(module: module, lit: false), in: window, interactive: false)
         }
         if let size = ghost.frame?.size {
             ghost.place(NSRect(x: mouse.x - size.width / 2, y: mouse.y - size.height / 2, width: size.width, height: size.height))

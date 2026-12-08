@@ -25,6 +25,11 @@ struct OrcaBottomBar: View {
     @State private var tracks: [OrcaBarGroups.Lane: CGRect] = [:]
     /// The module whose artwork the pointer is on.
     @State private var hoverFace: OrcaBarModule?
+    /// The pointer is on the bar: it takes a tab's hover tint.
+    @State private var hovered = false
+    /// Whether the lanes scroll, held through a drag: switching mid-drag
+    /// would rebuild the module being dragged and end its drag.
+    @State private var heldCrowded: Bool?
 
     private typealias Lane = OrcaBarGroups.Lane
     private static let space = "orca-bar"
@@ -67,8 +72,9 @@ struct OrcaBottomBar: View {
         })
         .background(OrcaBarAnchor(edit: edit))
         // Edited, it takes the shown tab's tint.
-        .background(edit.editing ? OrcaLook.tint : Color(nsColor: chrome))
-        .animation(OrcaLook.quick, value: edit.editing)
+        .background(edit.editing || hovered ? OrcaLook.tint : Color(nsColor: chrome))
+        .animation(OrcaLook.quick, value: edit.editing || hovered)
+        .onHover { hovered = $0 }
         .animation(.easeOut(duration: 0.15), value: model.showsApps)
         .task(id: watchesResources ? pane : nil) {
             resources = nil
@@ -91,8 +97,9 @@ struct OrcaBottomBar: View {
     private func lanes(room: CGFloat) -> some View {
         let fit = OrcaBarGroups.widths(
             left: tracks[.left]?.width ?? 0, right: tracks[.right]?.width ?? 0, available: max(0, room))
+        let crowded = heldCrowded ?? fit.crowded
         return HStack(spacing: 0) {
-            lane(.left, width: fit.left)
+            lane(.left, width: fit.left, crowded: crowded)
             // The empty middle: the only place a click edits the bar.
             Color.clear
                 .frame(minWidth: 4, maxWidth: .infinity, maxHeight: .infinity)
@@ -102,32 +109,41 @@ struct OrcaBottomBar: View {
                 .accessibilityLabel(edit.editing ? "Stop customizing the bottom bar" : "Customize bottom bar")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { edit.toggle() }
-            lane(.right, width: fit.right)
+            lane(.right, width: fit.right, crowded: crowded)
+        }
+        .onChange(of: edit.dragging) { _, dragging in
+            heldCrowded = dragging == nil ? nil : fit.crowded
         }
     }
 
-    /// A lane as wide as its room: when its modules are wider they scroll,
-    /// fading toward the other lane where some are hidden and toward its
-    /// own edge once scrolled away from it.
-    private func lane(_ lane: Lane, width: CGFloat) -> some View {
-        let own = tracks[lane] ?? .zero
-        let hidden = max(0, own.width - width)
-        let scrolled = lane == .left ? -own.minX : own.maxX - width
+    /// A lane is as wide as its modules, laid out directly, so nothing
+    /// shifts as they change. Only when the two lanes would meet does it
+    /// take a share of the room and scroll, fading toward the other lane
+    /// where modules are hidden and toward its own edge once scrolled
+    /// away from it.
+    @ViewBuilder private func lane(_ lane: Lane, width: CGFloat, crowded: Bool) -> some View {
         let laneSpace = Self.space + "." + lane.rawValue
-        return ScrollView(.horizontal) {
-            track(lane)
-                .background(GeometryReader { geometry in
-                    Color.clear.preference(key: OrcaBarTracks.self, value: [lane: geometry.frame(in: .named(laneSpace))])
-                })
+        let measured = track(lane)
+            .background(GeometryReader { geometry in
+                Color.clear.preference(key: OrcaBarTracks.self, value: [lane: geometry.frame(in: .named(laneSpace))])
+            })
+        Group {
+            if crowded {
+                let own = tracks[lane] ?? .zero
+                let hidden = max(0, own.width - width)
+                let scrolled = lane == .left ? -own.minX : own.maxX - width
+                ScrollView(.horizontal) { measured }
+                    .scrollIndicators(.hidden)
+                    .defaultScrollAnchor(lane == .left ? .leading : .trailing)
+                    .coordinateSpace(name: laneSpace)
+                    .frame(width: width)
+                    .mask(OrcaBarFade(
+                        leading: lane == .left ? (scrolled > 2 ? 18 : 0) : (hidden - scrolled > 2 ? 22 : 0),
+                        trailing: lane == .left ? (hidden - scrolled > 2 ? 22 : 0) : (scrolled > 2 ? 18 : 0)))
+            } else {
+                measured.coordinateSpace(name: laneSpace)
+            }
         }
-        .scrollIndicators(.hidden)
-        .defaultScrollAnchor(lane == .left ? .leading : .trailing)
-        .scrollDisabled(hidden < 1)
-        .coordinateSpace(name: laneSpace)
-        .frame(width: width)
-        .mask(OrcaBarFade(
-            leading: lane == .left ? (scrolled > 2 ? 18 : 0) : (hidden - scrolled > 2 ? 22 : 0),
-            trailing: lane == .left ? (hidden - scrolled > 2 ? 22 : 0) : (scrolled > 2 ? 18 : 0)))
         .background(GeometryReader { geometry in
             Color.clear.preference(key: OrcaBarLaneFrames.self, value: [lane: geometry.frame(in: .named(Self.space))])
         })
