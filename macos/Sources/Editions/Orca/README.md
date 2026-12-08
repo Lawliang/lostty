@@ -110,6 +110,9 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   Escape or a click elsewhere ends the edit. When the lanes meet, each
   scrolls. Your bar is the same on every card, saved in
   `editions/orca/bar.json`. Design: `design-handoff/quiet-precision/`.
+  The card follows the design too: a 1pt #38333E edge outside the tabs
+  and bar, 12pt corners, the terminal at 12.5pt on #19171D, inset 12pt
+  at the sides and 16pt at the top.
 - **Royal and peasant cards.** A card you opened (⌘T, ⌘N, a new card)
   wears a jewelled gold crown, tipped so it hangs on its top-right corner:
   it's royal. A card another terminal opened (or a race) wears a
