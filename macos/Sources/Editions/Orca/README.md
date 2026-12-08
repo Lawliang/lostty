@@ -86,10 +86,30 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   Build, Verify…), its title and its session name. An agent names its job
   with `lostty +job "Build"`: the royal when it starts, each helper as its
   first step, as the open-terminal skill tells it. The job only labels the
-  row; it changes nothing the agent may do. Click a row to show that terminal; the card shows one at a
-  time. A hidden terminal that waits for you says "ready" and glows in the
-  zone's colour. A helper opened with `--branch` (its own worktree) still
-  gets its own card.
+  row; it changes nothing the agent may do. Click a row to show that
+  terminal; the card shows one at a time. The row under the pointer and
+  the row being shown are tinted. Hover the shown row and a small chevron
+  appears beside its text: click it to fold the rows into one row of tabs
+  (Tab Mode), and again to unfold them (Thread Mode). Tabs that don't fit
+  scroll sideways. A helper opened with `--branch` (its own worktree)
+  still gets its own card.
+- **Smoke on a working tab.** While a terminal's Claude works, faint
+  wisps of ASCII smoke drift in from the left of its row or title bar.
+  When the work ends, no new wisps start and the last ones drift out. It
+  replaces the light that traced the card's edge, which is switched off
+  in code (`TraceStyle.deprecated`).
+- **A bottom bar you arrange.** A card's bottom bar is as tall as a tab
+  and holds modules in two lanes, one from each edge. It starts with the
+  usage ring (upper arc: what's left of the 5-hour limit; lower arc: the
+  week; hover either half to read it), the model (click to switch) and
+  the prompt wand (click to sharpen prompts). Click the empty middle of
+  the bar to edit it: every module shows a red X to remove it, and the
+  ones the bar lacks (context window, CPU, RAM) drop down as pills under
+  the card. Drag a pill into either lane to add it, drag a module to
+  reorder it or move it across, or drag it off the card to remove it.
+  Escape or a click elsewhere ends the edit. When the lanes meet, each
+  scrolls. Your bar is the same on every card, saved in
+  `editions/orca/bar.json`. Design: `design-handoff/quiet-precision/`.
 - **Royal and peasant cards.** A card you opened (⌘T, ⌘N, a new card)
   wears a jewelled gold crown, tipped so it hangs on its top-right corner:
   it's royal. A card another terminal opened (or a race) wears a

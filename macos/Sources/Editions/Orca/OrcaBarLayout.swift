@@ -196,7 +196,7 @@ enum OrcaSVG {
     }
 
     /// An SVG arc from its two ends, as an arc about its center.
-    private static func arc(
+    private static func arc( // swiftlint:disable:this function_parameter_count
         _ path: inout Path, from: CGPoint, to: CGPoint, rx: Double, ry: Double, rotation: Double, large: Bool, sweep: Bool
     ) {
         guard rx > 0, ry > 0, from != to else { return path.addLine(to: to) }
