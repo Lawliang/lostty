@@ -178,7 +178,9 @@ enum OrcaLook {
     static let meta = Color(red: 0xA3 / 255, green: 0x9B / 255, blue: 0xA9 / 255)
     /// Under the pointer: a tab that isn't shown, and the bottom bar (#FFFFFF03).
     static let wash = Color.white.opacity(3.0 / 255)
-    /// The shown tab, and the bottom bar while it's edited.
+    /// The shown tab: the wash, a little stronger.
+    static let active = Color.white.opacity(10.0 / 255)
+    /// The bottom bar while it's edited, and a pill under the pointer.
     static let tint = Color(red: 0x2B / 255, green: 0x28 / 255, blue: 0x31 / 255)
     static let surface = Color(red: 0x19 / 255, green: 0x17 / 255, blue: 0x1D / 255)
     static let quick = Animation.easeOut(duration: 0.1)
@@ -434,9 +436,9 @@ struct OrcaStackRowsContent: View {
         .frame(maxWidth: tabbed ? nil : .infinity, maxHeight: .infinity, alignment: .leading)
         // Its agent is working: smoke drifts behind the row's left.
         .background(alignment: .leading) { OrcaSmoke(working: working(pane)) }
-        // The shown row is tinted; another under the pointer takes the
-        // bottom bar's faint white wash.
-        .background(shown ? OrcaLook.tint : hovered ? OrcaLook.wash : .clear)
+        // The shown row has a white wash; another under the pointer takes
+        // the bottom bar's fainter one.
+        .background(shown ? OrcaLook.active : hovered ? OrcaLook.wash : .clear)
         .animation(OrcaLook.quick, value: shown)
         .animation(OrcaLook.quick, value: hovered)
         .overlay(alignment: .leading) {
