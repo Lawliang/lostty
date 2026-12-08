@@ -58,7 +58,9 @@ final class CardHeaderView: NSView {
         content.isHidden = stacked
         stack.isHidden = !stacked
         rename.isHidden = stacked || LosttyWindowStyle.isMockup
-        dot.frame = OrcaCardDot.frame(in: bounds, zoom: enclosingScrollView?.magnification ?? 1)
+        // Orca: Tab Mode has no dot.
+        dot.frame = stacked && OrcaStackModes.shared.isTabbed(card.id)
+            ? .zero : OrcaCardDot.frame(in: bounds, zoom: enclosingScrollView?.magnification ?? 1)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -87,11 +89,12 @@ final class CardHeaderView: NSView {
         CanvasUnmerge.shared.cancel()
         canvas?.endMove()
         // Orca: a click on a stack's row shows its terminal.
-        let rows = OrcaStack.rows(of: card)
-        if !dragged, !rows.isEmpty,
-           let pane = OrcaStack.row(at: convert(event.locationInWindow, from: nil).y, rows: rows) {
-            OrcaStack.show(pane, in: card)
-        }
+        if !dragged, !stack.isHidden { stack.click(at: convert(event.locationInWindow, from: nil)) }
+    }
+
+    /// Orca: a sideways scroll moves a stack's tabs; any other pans the canvas.
+    override func scrollWheel(with event: NSEvent) {
+        if stack.isHidden || !stack.scroll(event) { super.scrollWheel(with: event) }
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -294,7 +297,7 @@ struct CardHeaderContent: View {
     /// The agent the focused pane's hooks report; only this card's pane,
     /// so a change elsewhere doesn't redraw it.
     @State private var hookAgent: TerminalAgent?
-    /// Whether the focused pane's agent is working, for the shader.
+    /// Whether the focused pane's agent is working, for the smoke.
     @State private var working = false
     let pencilMoved: (CGRect) -> Void
 
@@ -345,14 +348,9 @@ struct CardHeaderContent: View {
         .padding(.leading, Self.titleInset)
         .padding(.trailing, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // Its agent is working: the character shader drifts behind the
-        // left of the title bar, as on a stack's rows.
-        .background(alignment: .leading) {
-            GeometryReader { geometry in
-                OrcaWorkingShader(working: working, seed: Double(abs(card.id.hashValue % 1000)) / 10)
-                    .frame(width: min(140, geometry.size.width * 0.46), height: geometry.size.height)
-            }
-        }
+        // Its agent is working: smoke drifts behind the left of the title bar,
+        // as on a stack's rows.
+        .background(alignment: .leading) { OrcaSmoke(working: working) }
         .onReceive(ClaudeRuntime.shared.$phases) { phases in
             let now: Bool = if let pane = sidebar.focusedSurfaceID, case .racing = phases[pane] { true } else { false }
             if working != now { working = now }

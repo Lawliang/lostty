@@ -35,17 +35,13 @@ enum OrcaStack {
         return nil
     }
 
-    /// The card's header: one row, or the stack's.
+    /// The card's header: one row, the stack's rows (Thread Mode), or the
+    /// one row its tabs share (Tab Mode).
     static func headerHeight(of card: CardController) -> CGFloat {
         let count = rows(of: card).count
-        return count == 0 ? CardView.headerHeight : topPadding + CGFloat(count) * rowHeight + bottomPadding
-    }
-
-    /// Which row `y`, down from the header's top, falls in.
-    static func row(at y: CGFloat, rows: [Ghostty.SurfaceView]) -> Ghostty.SurfaceView? {
-        guard y >= topPadding else { return nil }
-        let index = Int((y - topPadding) / rowHeight)
-        return rows.indices.contains(index) ? rows[index] : nil
+        guard count > 0 else { return CardView.headerHeight }
+        let shownRows = OrcaStackModes.shared.isTabbed(card.id) ? 1 : count
+        return topPadding + CGFloat(shownRows) * rowHeight + bottomPadding
     }
 
     /// Shows `pane` in its card and gives it the keyboard.
@@ -160,24 +156,65 @@ final class OrcaRowTitles: ObservableObject {
     }
 }
 
-/// Orca: a stack card's header, in place of its one-row title: a row per
-/// terminal. Takes no clicks; the header picks the row (CardHeaderView).
-/// The row under the pointer, for its hover tint.
+/// Orca: which stack cards show their terminals as one row of tabs (Tab
+/// Mode) instead of stacked rows (Thread Mode, the default). Kept while
+/// Lostty runs.
 @MainActor
-final class OrcaStackHover: ObservableObject {
-    @Published var pane: UUID?
+final class OrcaStackModes: ObservableObject {
+    static let shared = OrcaStackModes()
+
+    @Published private(set) var tabbed: Set<UUID> = []
+
+    func isTabbed(_ card: UUID) -> Bool { tabbed.contains(card) }
+
+    func toggle(_ card: UUID) {
+        if tabbed.remove(card) == nil { tabbed.insert(card) }
+    }
 }
 
+/// The Quiet Precision design's colors (design-handoff/quiet-precision).
+enum OrcaLook {
+    static let text = Color(red: 0xE8 / 255, green: 0xE2 / 255, blue: 0xEE / 255)
+    static let meta = Color(red: 0xA3 / 255, green: 0x9B / 255, blue: 0xA9 / 255)
+    /// The shown or hovered tab, and the bottom bar while it's edited.
+    static let tint = Color(red: 0x2B / 255, green: 0x28 / 255, blue: 0x31 / 255)
+    static let surface = Color(red: 0x19 / 255, green: 0x17 / 255, blue: 0x1D / 255)
+    static let quick = Animation.easeOut(duration: 0.1)
+    static let slide = Animation.timingCurve(0.2, 0.75, 0.25, 1, duration: 0.15)
+}
+
+/// What a stack's rows share with the view that takes their clicks: the
+/// row under the pointer, where each row and the mode chevron are, and how
+/// far Tab Mode's row has scrolled.
+@MainActor
+final class OrcaStackState: ObservableObject {
+    @Published var hover: UUID?
+    @Published var overChevron = false
+    @Published var scroll: CGFloat = 0
+    /// In the rows' own space, before the scroll.
+    var frames: [UUID: CGRect] = [:]
+    var chevron: CGRect = .null
+}
+
+/// Orca: a stack card's header, in place of its one-row title: a row per
+/// terminal, or one row of tabs. Takes no clicks itself; the header hands
+/// it each click and sideways scroll (CardHeaderView).
 final class OrcaStackRows: NSView {
     private let card: CardController
     private let host: PassthroughHostingView<OrcaStackRowsContent>
-    private let hover = OrcaStackHover()
+    private let state = OrcaStackState()
+    private var modes: AnyCancellable?
 
     init(card: CardController, canvas: CanvasController) {
         self.card = card
-        host = PassthroughHostingView(rootView: OrcaStackRowsContent(card: card, canvas: canvas, hover: hover))
+        host = PassthroughHostingView(rootView: OrcaStackRowsContent(card: card, canvas: canvas, state: state))
         super.init(frame: .zero)
         addSubview(host)
+        // The header is taller in Thread Mode: the card lays out again.
+        modes = OrcaStackModes.shared.$tabbed.map { [id = card.id] in $0.contains(id) }.removeDuplicates().dropFirst()
+            .sink { [weak self] _ in
+                DispatchQueue.main.async { self?.modeChanged() }
+            }
     }
 
     @available(*, unavailable)
@@ -189,6 +226,7 @@ final class OrcaStackRows: NSView {
     override func layout() {
         super.layout()
         host.frame = bounds
+        clampScroll()
     }
 
     override func updateTrackingAreas() {
@@ -199,26 +237,111 @@ final class OrcaStackRows: NSView {
 
     override func mouseEntered(with event: NSEvent) { point(event) }
     override func mouseMoved(with event: NSEvent) { point(event) }
-    override func mouseExited(with event: NSEvent) { set(nil) }
+    override func mouseExited(with event: NSEvent) { set(nil, chevron: false) }
 
-    private func point(_ event: NSEvent) {
-        let y = convert(event.locationInWindow, from: nil).y
-        set(isHidden ? nil : OrcaStack.row(at: y, rows: OrcaStack.rows(of: card))?.id)
+    private var isTabbed: Bool { OrcaStackModes.shared.isTabbed(card.id) }
+
+    /// `point`, in this view, in the rows' space.
+    private func inRows(_ point: CGPoint) -> CGPoint {
+        CGPoint(x: point.x + state.scroll, y: point.y)
     }
 
-    private func set(_ pane: UUID?) {
-        if hover.pane != pane { hover.pane = pane }
+    private func pane(at point: CGPoint) -> UUID? {
+        let point = inRows(point)
+        return state.frames.first { $0.value.contains(point) }?.key
+    }
+
+    /// Whether `point` is on the mode chevron, which only the shown row's
+    /// hover reveals.
+    private func onChevron(_ point: CGPoint) -> Bool {
+        guard let shown = OrcaStack.shown(in: card), pane(at: point) == shown.id else { return false }
+        return state.chevron.contains(inRows(point))
+    }
+
+    private func point(_ event: NSEvent) {
+        guard !isHidden else { return set(nil, chevron: false) }
+        let point = convert(event.locationInWindow, from: nil)
+        set(pane(at: point), chevron: onChevron(point))
+    }
+
+    private func set(_ pane: UUID?, chevron: Bool) {
+        if state.hover != pane { state.hover = pane }
+        if state.overChevron != chevron { state.overChevron = chevron }
+    }
+
+    /// A click at `point`: the chevron switches Thread and Tab Mode and
+    /// keeps the terminal shown; anywhere else on a row shows its terminal.
+    func click(at point: CGPoint) {
+        if onChevron(point) {
+            OrcaStackModes.shared.toggle(card.id)
+        } else if let id = pane(at: point), let pane = OrcaStack.rows(of: card).first(where: { $0.id == id }) {
+            OrcaStack.show(pane, in: card)
+            DispatchQueue.main.async { [weak self] in self?.revealShown() }
+        }
+    }
+
+    /// A sideways scroll moves Tab Mode's row when its tabs don't fit;
+    /// false leaves the scroll to the canvas.
+    func scroll(_ event: NSEvent) -> Bool {
+        guard isTabbed, maxScroll > 0, abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) else { return false }
+        state.scroll = min(maxScroll, max(0, state.scroll - event.scrollingDeltaX))
+        return true
+    }
+
+    private var maxScroll: CGFloat {
+        guard isTabbed else { return 0 }
+        return max(0, (state.frames.values.map(\.maxX).max() ?? 0) - bounds.width)
+    }
+
+    private func clampScroll() {
+        let clamped = min(maxScroll, max(0, state.scroll))
+        if clamped != state.scroll { state.scroll = clamped }
+    }
+
+    private func modeChanged() {
+        var view: NSView? = self
+        while let next = view, !(next is CardView) { view = next.superview }
+        view?.needsLayout = true
+        state.scroll = 0
+        // Once the tabs have their places.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.revealShown() }
+    }
+
+    /// Scrolls Tab Mode's row until the shown tab is in view.
+    private func revealShown() {
+        guard isTabbed, let shown = OrcaStack.shown(in: card), let frame = state.frames[shown.id] else { return }
+        if frame.maxX - state.scroll > bounds.width { state.scroll = frame.maxX - bounds.width }
+        if frame.minX - state.scroll < 0 { state.scroll = frame.minX }
+        clampScroll()
+    }
+}
+
+private struct OrcaRowFrames: PreferenceKey {
+    static let defaultValue: [UUID: CGRect] = [:]
+    static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
+        value.merge(nextValue()) { $1 }
+    }
+}
+
+private struct OrcaChevronFrame: PreferenceKey {
+    static let defaultValue: CGRect = .null
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let next = nextValue()
+        if !next.isNull { value = next }
     }
 }
 
 struct OrcaStackRowsContent: View {
     @ObservedObject var card: CardController
     weak var canvas: CanvasController?
-    @ObservedObject var hover: OrcaStackHover
+    @ObservedObject var state: OrcaStackState
     @ObservedObject private var spawn = SpawnCap.shared
     @ObservedObject private var titles = OrcaRowTitles.shared
     @ObservedObject private var agents = PaneAgentModels.shared
     @ObservedObject private var runtime = ClaudeRuntime.shared
+    @ObservedObject private var modes = OrcaStackModes.shared
+
+    private static let space = "orca-stack"
 
     var body: some View {
         // Titles and names change without telling SwiftUI: a look each
@@ -226,21 +349,41 @@ struct OrcaStackRowsContent: View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
             let rows = OrcaStack.rows(of: card, parents: spawn.parents)
             let shown = OrcaStack.shown(in: card)
+            let tabbed = modes.isTabbed(card.id)
             VStack(spacing: 0) {
-                ForEach(Array(rows.enumerated()), id: \.element.id) { index, pane in
-                    row(pane, royal: index == 0, shown: pane === shown)
-                        .frame(height: OrcaStack.rowHeight)
+                if tabbed {
+                    HStack(spacing: 0) {
+                        ForEach(Array(rows.enumerated()), id: \.element.id) { index, pane in
+                            row(pane, index: index, shown: pane === shown, tabbed: true)
+                        }
+                    }
+                    .frame(height: OrcaStack.rowHeight)
+                    .coordinateSpace(name: Self.space)
+                    .offset(x: -state.scroll)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .clipped()
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(Array(rows.enumerated()), id: \.element.id) { index, pane in
+                            row(pane, index: index, shown: pane === shown, tabbed: false)
+                                .frame(height: OrcaStack.rowHeight)
+                        }
+                    }
+                    .coordinateSpace(name: Self.space)
                 }
                 Spacer(minLength: 0)
             }
             .padding(.top, OrcaStack.topPadding)
+            .onPreferenceChange(OrcaRowFrames.self) { state.frames = $0 }
+            .onPreferenceChange(OrcaChevronFrame.self) { state.chevron = $0 }
         }
     }
 
-    /// A copy of a lone card's title bar (CardHeaderContent's mockup
-    /// title): the agent's logo, its name above its title.
-    private func row(_ pane: Ghostty.SurfaceView, royal: Bool, shown: Bool) -> some View {
-        let ink = Color(nsColor: LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupText))
+    /// A copy of a lone card's title bar: the agent's logo, then its job,
+    /// tier and name above its title. A row in Thread Mode, a tab in Tab
+    /// Mode.
+    private func row(_ pane: Ghostty.SurfaceView, index: Int, shown: Bool, tabbed: Bool) -> some View {
+        let royal = index == 0
         // Claude's own session name, else its tmux session's (wt-3-2), so
         // every row says which terminal it is.
         let name = canvas.flatMap { canvas in
@@ -249,53 +392,86 @@ struct OrcaStackRowsContent: View {
             ).first?.name
         }
         let topic = topic(of: pane, royal: royal)
-        return HStack(spacing: 8) {
+        let hovered = state.hover == pane.id
+        return HStack(spacing: 9) {
             if let agent = agents.agents[pane.id] ?? CardController.launchedAgent(pane.title) {
-                AgentLogo(agent: agent, size: 20, ink: ink)
+                AgentLogo(agent: agent, size: 20, ink: OrcaLook.text)
             }
-            VStack(alignment: .leading, spacing: 2) {
-                // The job its agent named (`lostty +job`) before the name:
-                // "Build · wt-3-2".
+            VStack(alignment: .leading, spacing: 0) {
+                // The job its agent named (`lostty +job`), its tier, its name.
                 let job = titles.rows[pane.id.uuidString]?.job
                 if job != nil || name != nil {
-                    HStack(spacing: 10) {
-                        if let job { Text(job).foregroundStyle(ink.opacity(0.7)) }
-                        // The mockup's crown or wool cap, a gap on each side.
-                        OrcaTierGlyph(royal: royal)
-                            .frame(width: royal ? 12 : 14, height: royal ? 10 : 11)
-                        if let name { Text(name).foregroundStyle(ink.opacity(0.4)) }
+                    HStack(spacing: 7) {
+                        if let job { Text(job) }
+                        OrcaTierGlyph(royal: royal).frame(width: 12, height: 11)
+                        if let name { Text(name).opacity(0.76) }
                     }
                     .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(OrcaLook.meta)
                     .lineLimit(1)
+                    .frame(height: 15)
                 }
                 if !topic.isEmpty || name == nil {
                     Text(topic)
                         .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(ink)
+                        .tracking(-0.1)
+                        .foregroundStyle(OrcaLook.text)
                         .lineLimit(1)
                         .truncationMode(.tail)
+                        .frame(height: 18)
                 }
             }
-            Spacer(minLength: 6)
+            // Every tab keeps the chevron's room, so none shifts; only the
+            // shown one has it.
+            if shown || tabbed { chevron(visible: shown && hovered, tabbed: tabbed) }
+            if !tabbed { Spacer(minLength: 6) }
         }
-        // A helper sits under its royal, indented.
-        .padding(.leading, CardHeaderContent.titleInset + (royal ? 0 : 26))
-        .padding(.trailing, 8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // Its agent is working: the character shader drifts behind the
-        // left of the row.
-        .background(alignment: .leading) {
-            GeometryReader { geometry in
-                OrcaWorkingShader(working: working(pane), seed: Double(abs(pane.id.hashValue % 1000)) / 10)
-                    // As long as the mockup's: about 140pt, less on a narrow card.
-                    .frame(width: min(140, geometry.size.width * 0.46), height: geometry.size.height)
+        // In Thread Mode a helper sits under its royal, indented.
+        .padding(.leading, 12 + (royal || tabbed ? 0 : 26))
+        .padding(.trailing, tabbed ? 12 : 8)
+        .frame(maxWidth: tabbed ? nil : .infinity, maxHeight: .infinity, alignment: .leading)
+        // Its agent is working: smoke drifts behind the row's left.
+        .background(alignment: .leading) { OrcaSmoke(working: working(pane)) }
+        // The shown row keeps the hover tint.
+        .background(shown || hovered ? OrcaLook.tint : .clear)
+        .animation(OrcaLook.quick, value: shown || hovered)
+        .overlay(alignment: .leading) {
+            if tabbed, index > 0 {
+                Rectangle().fill(Color.white.opacity(0.086)).frame(width: 1, height: 16)
             }
         }
-        // The shown row keeps the hover tint.
-        .background(Color.white.opacity(shown || hover.pane == pane.id ? 0.06 : 0))
+        .clipped()
+        .fixedSize(horizontal: tabbed, vertical: false)
+        .background(GeometryReader { geometry in
+            Color.clear.preference(key: OrcaRowFrames.self, value: [pane.id: geometry.frame(in: .named(Self.space))])
+        })
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+    }
+
+    /// Switches Thread and Tab Mode: beside the shown row's text, seen
+    /// while the pointer is on that row.
+    private func chevron(visible: Bool, tabbed: Bool) -> some View {
+        let lit = visible && state.overChevron
+        return Path { path in
+            path.move(to: CGPoint(x: 3.5, y: 8.75))
+            path.addLine(to: CGPoint(x: 7, y: 5.25))
+            path.addLine(to: CGPoint(x: 10.5, y: 8.75))
+        }
+        .stroke(lit ? OrcaLook.text : OrcaLook.meta, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+        .frame(width: 14, height: 14)
+        .rotationEffect(.degrees(tabbed ? 180 : 0))
+        .frame(width: 22, height: 26)
+        .background(Color.white.opacity(lit ? 0.035 : 0), in: RoundedRectangle(cornerRadius: 5))
+        .opacity(visible ? 1 : 0)
+        .animation(OrcaLook.quick, value: visible)
+        .animation(OrcaLook.quick, value: lit)
+        .background(GeometryReader { geometry in
+            Color.clear.preference(
+                key: OrcaChevronFrame.self, value: visible ? geometry.frame(in: .named(Self.space)) : .null)
+        })
+        .accessibilityLabel(tabbed ? "Expand to Thread Mode" : "Collapse to Tab Mode")
     }
 
     private func working(_ pane: Ghostty.SurfaceView) -> Bool {
@@ -312,124 +488,32 @@ struct OrcaStackRowsContent: View {
     }
 }
 
-/// A row's tier, flat and small: a gold crown, or a peasant's brown wool
-/// cap (OrcaBadgeArt's shape without its shading).
+/// A row's tier, flat and small: a gold crown, or a peasant's muted brown
+/// cap.
 struct OrcaTierGlyph: View {
     let royal: Bool
 
     var body: some View {
         Canvas { context, size in
+            context.scaleBy(x: size.width / 14, y: size.height / 12)
             if royal {
-                let scale = min(size.width / 10, size.height / 8)
                 var crown = Path()
-                for (index, point) in [(1, 7), (9, 7), (9.5, 1.5), (7, 4), (5, 0.5), (3, 4), (0.5, 1.5)].enumerated() {
-                    let at = CGPoint(x: point.0 * scale, y: point.1 * scale)
-                    if index == 0 { crown.move(to: at) } else { crown.addLine(to: at) }
-                }
+                crown.addLines([(1, 2), (4.5, 5), (7, 1), (9.5, 5), (13, 2), (11.5, 10), (2.5, 10)].map { CGPoint(x: $0.0, y: $0.1) })
                 crown.closeSubpath()
-                context.fill(crown, with: .color(Color(red: 0.92, green: 0.75, blue: 0.24)))
+                context.fill(crown, with: .color(Color(red: 0xC8 / 255, green: 0xA3 / 255, blue: 0x5C / 255)))
             } else {
-                let scale = min(size.width / 64, size.height / 50)
-                context.translateBy(x: 32 * scale, y: 24 * scale)
-                context.scaleBy(x: scale, y: scale)
-                var cap = Path()
-                cap.move(to: CGPoint(x: -28, y: 12))
-                cap.addCurve(to: CGPoint(x: 2, y: -20), control1: CGPoint(x: -30, y: -8), control2: CGPoint(x: -16, y: -22))
-                cap.addCurve(to: CGPoint(x: 30, y: 8), control1: CGPoint(x: 16, y: -18), control2: CGPoint(x: 26, y: -6))
-                cap.addCurve(to: CGPoint(x: 22, y: 14), control1: CGPoint(x: 32, y: 16), control2: CGPoint(x: 26, y: 20))
-                cap.addCurve(to: CGPoint(x: 8, y: -2), control1: CGPoint(x: 18, y: 6), control2: CGPoint(x: 14, y: 0))
-                cap.addCurve(to: CGPoint(x: 14, y: 12), control1: CGPoint(x: 12, y: 6), control2: CGPoint(x: 14, y: 12))
-                cap.closeSubpath()
-                context.fill(cap, with: .color(Color(red: 0.647, green: 0.514, blue: 0.373)))
-                var brim = Path()
-                brim.move(to: CGPoint(x: -30, y: 10))
-                brim.addQuadCurve(to: CGPoint(x: 16, y: 12), control: CGPoint(x: -4, y: 18))
-                brim.addLine(to: CGPoint(x: 16, y: 18))
-                brim.addQuadCurve(to: CGPoint(x: -30, y: 16), control: CGPoint(x: -4, y: 24))
-                brim.closeSubpath()
-                context.fill(brim, with: .color(Color(red: 0.353, green: 0.255, blue: 0.176)))
+                var dome = Path()
+                dome.move(to: CGPoint(x: 2, y: 8))
+                dome.addLine(to: CGPoint(x: 2, y: 6))
+                dome.addArc(center: CGPoint(x: 7, y: 6), radius: 5, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
+                dome.addLine(to: CGPoint(x: 12, y: 8))
+                dome.closeSubpath()
+                context.fill(dome, with: .color(Color(red: 0xA3 / 255, green: 0x8A / 255, blue: 0x73 / 255)))
+                let brim = Path(roundedRect: CGRect(x: 1, y: 7, width: 12, height: 3), cornerRadius: 1)
+                context.fill(brim, with: .color(Color(red: 0x80 / 255, green: 0x6A / 255, blue: 0x59 / 255)))
             }
         }
         .accessibilityLabel(royal ? "Royal" : "Peasant")
-    }
-}
-
-/// A working row's background: each cell picks a character by the
-/// brightness of a cloud drifting right under a travelling crest, breathing
-/// and fading out toward the right. When the work ends it fades away.
-struct OrcaWorkingShader: View {
-    let working: Bool
-    /// Offsets its clock, so no two rows run the same loop.
-    let seed: Double
-    @State private var live = false
-
-    private static let ramp = Array(" ·:-=+*#").map(String.init)
-    private static let cell = CGSize(width: 6, height: 9)
-
-    var body: some View {
-        Group {
-            if live {
-                TimelineView(.animation(minimumInterval: 1.0 / 15)) { timeline in
-                    Canvas { context, size in
-                        Self.draw(&context, size: size, time: timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600) + seed)
-                    }
-                }
-            }
-        }
-        .opacity(working ? 1 : 0)
-        .animation(.easeOut(duration: 1.6), value: working)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .onAppear { live = working }
-        .onChange(of: working) { _, now in
-            if now {
-                live = true
-            } else {
-                Task { @MainActor in
-                    try? await Task.sleep(for: .seconds(1.7))
-                    if !working { live = false }
-                }
-            }
-        }
-    }
-
-    private static func draw(_ context: inout GraphicsContext, size: CGSize, time: Double) {
-        let ink = Color(nsColor: LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupText))
-        let glyphs = ramp.map { context.resolve(Text($0).font(.system(size: 9, design: .monospaced)).foregroundStyle(ink)) }
-        let breath = 0.6 + 0.4 * sin(time * 1.5)
-        var y = 0.0
-        while y < size.height {
-            var x = 0.0
-            while x < size.width {
-                let along = x / size.width
-                let fade = along < 0.2 ? 1 : max(0, 1 - (along - 0.2) / 0.8)
-                let flow = noise(x * 0.035 - time * 0.9, y * 0.09 + time * 0.15)
-                let crest = 0.5 + 0.5 * sin(x * 0.045 - time * 2.4)
-                let value = (0.55 * flow + 0.45 * crest) * breath * fade * fade
-                let index = min(ramp.count - 1, Int(value * 1.25 * Double(ramp.count)))
-                if index > 0 {
-                    context.opacity = 0.12 + 0.3 * value
-                    context.draw(glyphs[index], at: CGPoint(x: x, y: y), anchor: .topLeading)
-                }
-                x += cell.width
-            }
-            y += cell.height
-        }
-    }
-
-    private static func hash(_ x: Double, _ y: Double) -> Double {
-        let value = sin(x * 127.1 + y * 311.7) * 43758.5453
-        return value - value.rounded(.down)
-    }
-
-    /// Smooth value noise, 0...1.
-    private static func noise(_ x: Double, _ y: Double) -> Double {
-        let xi = x.rounded(.down), yi = y.rounded(.down)
-        var fx = x - xi, fy = y - yi
-        fx = fx * fx * (3 - 2 * fx)
-        fy = fy * fy * (3 - 2 * fy)
-        let a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1)
-        return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy
     }
 }
 
