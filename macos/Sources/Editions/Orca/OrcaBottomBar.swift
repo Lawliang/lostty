@@ -24,7 +24,6 @@ struct OrcaBottomBar: View {
     /// Each lane's modules, in the lane: wider than it when they scroll.
     @State private var tracks: [OrcaBarGroups.Lane: CGRect] = [:]
     /// The module whose artwork the pointer is on.
-    @State private var hoverFace: OrcaBarModule?
     /// The pointer is on the bar: it takes a tab's hover tint.
     @State private var hovered = false
     /// Whether the lanes scroll, held through a drag: switching mid-drag
@@ -225,24 +224,7 @@ struct OrcaBottomBar: View {
 
     private func moduleView(_ module: OrcaBarModule, collapsed: Bool) -> some View {
         HStack(spacing: 0) {
-            HStack(spacing: 0) {
-                // A closed hand left of the artwork: this is what drags.
-                control(shown: edit.editing && hoverFace == module && edit.dragging == nil, width: 28, fromLeading: false) {
-                    ZStack {
-                        OrcaGlyph(path: OrcaBarArt.hand, box: CGRect(x: 2, y: 3, width: 20, height: 20)).fill(OrcaLook.meta)
-                        OrcaGlyph(path: OrcaBarArt.knuckles, box: CGRect(x: 2, y: 3, width: 20, height: 20))
-                            .stroke(OrcaLook.tint, style: StrokeStyle(lineWidth: 0.9, lineCap: .round))
-                    }
-                    .frame(width: 20, height: 20)
-                    .frame(width: 28, alignment: .leading)
-                }
-                face(module)
-            }
-            // The hand pushes the artwork from under the pointer: the pair
-            // keeps the hover, so the hand doesn't flicker.
-            .onHover { inside in
-                if !inside, hoverFace == module { hoverFace = nil }
-            }
+            face(module)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 4)
@@ -256,7 +238,6 @@ struct OrcaBottomBar: View {
                     Capsule().frame(width: 15, height: 2).rotationEffect(.degrees(-45))
                 }
                 .foregroundStyle(Color(red: 1, green: 0x45 / 255, blue: 0x4F / 255))
-                // The hand and the X each stand 8 points off the artwork.
                 .offset(x: 2)
                 .frame(width: 26, height: 30)
                 .contentShape(Rectangle())
@@ -275,28 +256,18 @@ struct OrcaBottomBar: View {
         .opacity(collapsed ? 0 : 1)
     }
 
-    /// A control that slides out from the artwork's side: the X
-    /// on its right, the hand on its left.
-    private func control(
-        shown: Bool, width: CGFloat, fromLeading: Bool = true, @ViewBuilder _ content: () -> some View
-    ) -> some View {
+    /// The X: a control that slides out from the artwork's right side.
+    private func control(shown: Bool, width: CGFloat, @ViewBuilder _ content: () -> some View) -> some View {
         content()
             .frame(width: width, height: 30)
-            .offset(x: shown ? 0 : fromLeading ? -width : width)
-            .frame(width: shown ? width : 0, height: 30, alignment: fromLeading ? .leading : .trailing)
+            .offset(x: shown ? 0 : -width)
+            .frame(width: shown ? width : 0, height: 30, alignment: .leading)
             .clipped()
             .opacity(shown ? 1 : 0)
             .allowsHitTesting(shown)
             .animation(reduceMotion ? nil : OrcaLook.slide, value: shown)
     }
 
-    /// The pointer came onto `module`'s artwork; leaving it and its hand
-    /// ends the hover (`moduleView`).
-    private func hovers(_ module: OrcaBarModule) -> (Bool) -> Void {
-        { inside in
-            if inside { hoverFace = module }
-        }
-    }
 
     @ViewBuilder private func face(_ module: OrcaBarModule) -> some View {
         switch module {
@@ -320,7 +291,6 @@ struct OrcaBottomBar: View {
         HStack(spacing: 5) {
             OrcaBarArt.stroked(art, width: 1.2 * 15 / 16)
                 .frame(width: 15, height: 15)
-                .onHover(perform: hovers(module))
             Text(value ?? "–")
                 .font(.system(size: 11.5, weight: .medium))
                 .monospacedDigit()
@@ -347,7 +317,6 @@ struct OrcaBottomBar: View {
                     half("Weekly", week, above: false)
                 }
             }
-            .onHover(perform: hovers(.usage))
             .accessibilityElement()
             .accessibilityLabel("Usage: \(Self.tip("5-hour", five)), \(Self.tip("Weekly", week))")
     }
@@ -401,8 +370,6 @@ struct OrcaBottomBar: View {
         } action: {
             openModels()
         }
-        // Edited, the hand shows over any of it.
-        .onHover(perform: hovers(.model))
         .help(edit.editing ? "" : nextModel.map { "Switches to \($0) when \(agent?.name ?? "it") finishes" } ?? "Switch model")
     }
 
@@ -432,7 +399,7 @@ struct OrcaBottomBar: View {
         return OrcaBarAction(
             label: "Prompt", showsChevron: false, lit: isOn, enabled: !edit.editing && works, dimmed: !works
         ) {
-            OrcaBarArt.stroked(OrcaBarArt.wand, width: 1.25).onHover(perform: hovers(.wand))
+            OrcaBarArt.stroked(OrcaBarArt.wand, width: 1.25)
         } action: {
             if let pane { sharpens.setOn(!isOn, for: pane) }
         }

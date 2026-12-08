@@ -36,7 +36,9 @@ final class OrcaBarEdit: ObservableObject {
     private var cancelled = false
     private var tipOwner: String?
 
-    static let pillsHeight: CGFloat = 8 + 34 + 25
+    /// The label's line and the pills' row, under the card.
+    static let labelHeight: CGFloat = 8 + 15 + 6
+    static let pillsHeight: CGFloat = labelHeight + 34 + 4
     static let slideIn = Animation.timingCurve(0.2, 0.75, 0.25, 1, duration: 0.17)
 
     func toggle() {
@@ -348,52 +350,73 @@ struct OrcaBarPill: View {
 }
 
 /// The modules the bar lacks, as pills that drop down from behind the
-/// card's bottom edge, one after another.
+/// card's bottom edge, one after another. Once they're down a line of
+/// help slides up from behind them, into the room under the card. Closing,
+/// both slide up behind the card.
 struct OrcaBarPills: View {
     @ObservedObject var edit: OrcaBarEdit
     @ObservedObject private var store = OrcaBarStore.shared
     @State private var hovered: OrcaBarModule?
+    /// Where the label is: behind the pills' row, in its place, or up
+    /// behind the card.
+    @State private var labelY = OrcaBarEdit.labelHeight
+    @State private var labelShown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(alignment: .top, spacing: 8) {
-                ForEach(Array(store.groups.available.enumerated()), id: \.element) { index, module in
-                    let lit = hovered == module && edit.dragging == nil
-                    OrcaBarPill(module: module, lit: hovered == module)
-                        .overlay(alignment: .bottom) {
-                            Text("Drag to add")
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .padding(.top, 3)
-                                .offset(y: lit ? 0 : -20)
-                                .opacity(lit ? 1 : 0)
-                                .frame(width: 110, height: 22, alignment: .top)
-                                .clipped()
-                                .offset(y: 22)
-                                .animation(reduceMotion ? nil : .timingCurve(0.2, 0.75, 0.25, 1, duration: 0.14), value: lit)
-                                .allowsHitTesting(false)
-                        }
-                        .animation(OrcaLook.quick, value: hovered)
-                        .onHover { inside in
-                            if inside { hovered = module } else if hovered == module { hovered = nil }
-                        }
-                        .gesture(DragGesture(minimumDistance: 3)
-                            .onChanged { _ in edit.dragChanged(module, installed: false) }
-                            .onEnded { _ in edit.dragEnded() })
-                        .offset(y: edit.pillsOpen ? 0 : -48)
-                        .opacity(edit.pillsOpen ? 1 : 0)
-                        .animation(
-                            reduceMotion ? nil : OrcaBarEdit.slideIn.delay(Double(index) * 0.04), value: edit.pillsOpen)
-                        .accessibilityLabel("\(module.name): drag to add")
+        ZStack(alignment: .topLeading) {
+            Text("Drag to add or move tabs")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(height: 15)
+                .padding(.leading, 12)
+                .padding(.top, 8)
+                .offset(y: labelY)
+                .opacity(labelShown ? 1 : 0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(Array(store.groups.available.enumerated()), id: \.element) { index, module in
+                        OrcaBarPill(module: module, lit: hovered == module)
+                            .animation(OrcaLook.quick, value: hovered)
+                            .onHover { inside in
+                                if inside { hovered = module } else if hovered == module { hovered = nil }
+                            }
+                            .gesture(DragGesture(minimumDistance: 3)
+                                .onChanged { _ in edit.dragChanged(module, installed: false) }
+                                .onEnded { _ in edit.dragEnded() })
+                            .offset(y: edit.pillsOpen ? 0 : -(OrcaBarEdit.labelHeight + 40))
+                            .opacity(edit.pillsOpen ? 1 : 0)
+                            .animation(
+                                reduceMotion ? nil : OrcaBarEdit.slideIn.delay(Double(index) * 0.04),
+                                value: edit.pillsOpen)
+                            .accessibilityLabel("\(module.name): drag to add")
+                    }
                 }
+                .padding(.top, OrcaBarEdit.labelHeight)
+                .padding(.bottom, 4)
             }
-            .padding(.top, 8)
-            .padding(.bottom, 25)
+            .scrollIndicators(.hidden)
         }
-        .scrollIndicators(.hidden)
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: OrcaBarEdit.pillsHeight, alignment: .top)
+        .onChange(of: edit.pillsOpen) { _, open in
+            if open {
+                labelY = OrcaBarEdit.labelHeight
+                // Once the last pill has landed.
+                let landed = 0.17 + 0.04 * Double(max(0, store.groups.available.count - 1))
+                withAnimation(reduceMotion ? nil : .timingCurve(0.2, 0.75, 0.25, 1, duration: 0.14).delay(landed)) {
+                    labelY = 0
+                    labelShown = true
+                }
+            } else {
+                withAnimation(reduceMotion ? nil : OrcaBarEdit.slideIn) {
+                    labelY = -OrcaBarEdit.labelHeight
+                    labelShown = false
+                }
+            }
+        }
     }
 }
 
@@ -458,8 +481,7 @@ final class OrcaMenu: NSObject {
     }
 }
 
-/// The design's icons, from its SVG path data, each in a 16 point box
-/// (the hand: 20 points from 2, 3).
+/// The design's icons, from its SVG path data, each in a 16 point box.
 enum OrcaBarArt {
     static let model = OrcaSVG.path("M8 1.5v13M1.5 8h13M3.4 3.4l9.2 9.2m0-9.2-9.2 9.2")
     static let wand = OrcaSVG.path("m3 13 8-8 2 2-8 8zM3 2v4M1 4h4M12 1v4m-2-2h4M12 11v4m-2-2h4")
@@ -480,10 +502,6 @@ enum OrcaBarArt {
         path.addPath(OrcaSVG.path("M5 6.5v2M8 6.5v2m3-2v2M4 11v2m3-2v2m3-2v2m3-2v2"))
         return path
     }()
-    static let hand = OrcaSVG.path(
-        "M6.2 10V7.1a2 2 0 0 1 3.8-.8 2.1 2.1 0 0 1 4-.5 2 2 0 0 1 3.8 1 2 2 0 0 1 3.2 1.7v5.8c0 4.3-2.7 7.2-6.8 7.2h-2.7"
-            + "c-3 0-5-1.7-6.5-4.2l-2.3-3.8a2.1 2.1 0 0 1 3.5-2.3l2.7 3a.75.75 0 0 0 1.1-1L7.6 10.5a3.1 3.1 0 0 0-1.4-.5Z")
-    static let knuckles = OrcaSVG.path("M10 7.2v2.5m4-3v3m3.8-2.1v2.1")
 
     /// `path`, drawn in a 16 point box, as a line `width` wide in the
     /// view's own size.

@@ -105,7 +105,7 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   the prompt wand (click to sharpen prompts). Click the empty middle of
   the bar to edit it: every module shows a red X to remove it, and the
   ones the bar lacks (context window, CPU, RAM) drop down as pills under
-  the card. Drag a pill into either lane to add it, drag a module to
+  the card, under the line "Drag to add or move tabs". Drag a pill into either lane to add it, drag a module to
   reorder it or move it across, or drag it off the card to remove it.
   Escape or a click elsewhere ends the edit. When the lanes meet, each
   scrolls. Your bar is the same on every card, saved in
