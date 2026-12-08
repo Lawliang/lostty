@@ -29,16 +29,16 @@ final class OrcaBarEdit: ObservableObject {
     weak var anchor: OrcaBarAnchorView?
 
     private let store = OrcaBarStore.shared
-    private let pills = OrcaFloat(), ghost = OrcaFloat(), tip = OrcaFloat(), hint = OrcaFloat()
+    private let pills = OrcaFloat(), label = OrcaFloat(), ghost = OrcaFloat(), tip = OrcaFloat(), hint = OrcaFloat()
     private var monitors: [Any] = []
     private var follow: Timer?
     /// Escape ended the drag; the press is still down.
     private var cancelled = false
     private var tipOwner: String?
 
-    /// The label's line and the pills' row, under the card.
-    static let labelHeight: CGFloat = 8 + 15 + 6
-    static let pillsHeight: CGFloat = labelHeight + 34 + 4
+    static let pillsHeight: CGFloat = 8 + 34 + 4
+    /// The line of help over the bar.
+    static let labelHeight: CGFloat = 4 + 15 + 6
     static let slideIn = Animation.timingCurve(0.2, 0.75, 0.25, 1, duration: 0.17)
 
     func toggle() {
@@ -50,6 +50,7 @@ final class OrcaBarEdit: ObservableObject {
         hideTip()
         editing = true
         pills.show(OrcaBarPills(edit: self), in: window, interactive: true)
+        label.show(OrcaBarLabel(edit: self), in: window, interactive: false)
         placePills()
         DispatchQueue.main.async { [weak self] in
             guard let self, self.editing else { return }
@@ -98,12 +99,16 @@ final class OrcaBarEdit: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
             guard let self, !self.editing else { return }
             self.pills.hide()
+            self.label.hide()
         }
     }
 
     private func placePills() {
         guard editing, let anchor, anchor.window != nil, let card = anchor.cardOnScreen else { return end() }
         pills.place(NSRect(x: card.minX, y: card.minY - Self.pillsHeight, width: card.width, height: Self.pillsHeight))
+        if let bar = anchor.onScreen {
+            label.place(NSRect(x: bar.minX, y: bar.maxY, width: bar.width, height: Self.labelHeight))
+        }
     }
 
     // MARK: Removing
@@ -350,73 +355,61 @@ struct OrcaBarPill: View {
 }
 
 /// The modules the bar lacks, as pills that drop down from behind the
-/// card's bottom edge, one after another. Once they're down a line of
-/// help slides up from behind them, into the room under the card. Closing,
-/// both slide up behind the card.
+/// card's bottom edge, one after another, and slide back up to close.
 struct OrcaBarPills: View {
     @ObservedObject var edit: OrcaBarEdit
     @ObservedObject private var store = OrcaBarStore.shared
     @State private var hovered: OrcaBarModule?
-    /// Where the label is: behind the pills' row, in its place, or up
-    /// behind the card.
-    @State private var labelY = OrcaBarEdit.labelHeight
-    @State private var labelShown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            Text("Drag to add or move tabs")
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(height: 15)
-                .padding(.leading, 12)
-                .padding(.top, 8)
-                .offset(y: labelY)
-                .opacity(labelShown ? 1 : 0)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            ScrollView(.horizontal) {
-                HStack(alignment: .top, spacing: 8) {
-                    ForEach(Array(store.groups.available.enumerated()), id: \.element) { index, module in
-                        OrcaBarPill(module: module, lit: hovered == module)
-                            .animation(OrcaLook.quick, value: hovered)
-                            .onHover { inside in
-                                if inside { hovered = module } else if hovered == module { hovered = nil }
-                            }
-                            .gesture(DragGesture(minimumDistance: 3)
-                                .onChanged { _ in edit.dragChanged(module, installed: false) }
-                                .onEnded { _ in edit.dragEnded() })
-                            .offset(y: edit.pillsOpen ? 0 : -(OrcaBarEdit.labelHeight + 40))
-                            .opacity(edit.pillsOpen ? 1 : 0)
-                            .animation(
-                                reduceMotion ? nil : OrcaBarEdit.slideIn.delay(Double(index) * 0.04),
-                                value: edit.pillsOpen)
-                            .accessibilityLabel("\(module.name): drag to add")
-                    }
+        ScrollView(.horizontal) {
+            HStack(alignment: .top, spacing: 8) {
+                ForEach(Array(store.groups.available.enumerated()), id: \.element) { index, module in
+                    OrcaBarPill(module: module, lit: hovered == module)
+                        .animation(OrcaLook.quick, value: hovered)
+                        .onHover { inside in
+                            if inside { hovered = module } else if hovered == module { hovered = nil }
+                        }
+                        .gesture(DragGesture(minimumDistance: 3)
+                            .onChanged { _ in edit.dragChanged(module, installed: false) }
+                            .onEnded { _ in edit.dragEnded() })
+                        .offset(y: edit.pillsOpen ? 0 : -48)
+                        .opacity(edit.pillsOpen ? 1 : 0)
+                        .animation(
+                            reduceMotion ? nil : OrcaBarEdit.slideIn.delay(Double(index) * 0.04), value: edit.pillsOpen)
+                        .accessibilityLabel("\(module.name): drag to add")
                 }
-                .padding(.top, OrcaBarEdit.labelHeight)
-                .padding(.bottom, 4)
             }
-            .scrollIndicators(.hidden)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
         }
+        .scrollIndicators(.hidden)
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: OrcaBarEdit.pillsHeight, alignment: .top)
-        .onChange(of: edit.pillsOpen) { _, open in
-            if open {
-                labelY = OrcaBarEdit.labelHeight
-                // Once the last pill has landed.
-                let landed = 0.17 + 0.04 * Double(max(0, store.groups.available.count - 1))
-                withAnimation(reduceMotion ? nil : .timingCurve(0.2, 0.75, 0.25, 1, duration: 0.14).delay(landed)) {
-                    labelY = 0
-                    labelShown = true
-                }
-            } else {
-                withAnimation(reduceMotion ? nil : OrcaBarEdit.slideIn) {
-                    labelY = -OrcaBarEdit.labelHeight
-                    labelShown = false
-                }
-            }
-        }
+    }
+}
+
+/// A line of help stacked on the edited bar: it slides up from behind the
+/// bar as the pills drop, and back down as they leave.
+struct OrcaBarLabel: View {
+    @ObservedObject var edit: OrcaBarEdit
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Text("Drag to add or move tabs")
+            .font(.system(size: 11.5, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(height: 15)
+            .padding(.leading, 12)
+            .padding(.top, 4)
+            .offset(y: edit.pillsOpen ? 0 : OrcaBarEdit.labelHeight)
+            .opacity(edit.pillsOpen ? 1 : 0)
+            .animation(reduceMotion ? nil : OrcaBarEdit.slideIn, value: edit.pillsOpen)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: OrcaBarEdit.labelHeight, alignment: .top)
+            .clipped()
+            .accessibilityHidden(true)
     }
 }
 
