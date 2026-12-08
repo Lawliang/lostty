@@ -38,6 +38,22 @@ enum OrcaStack {
         return panes.count == 1 ? panes : []
     }
 
+    /// A lone plain shell's header: a strip to drag the card by, with its
+    /// folder.
+    static let slimHeight: CGFloat = 24
+
+    /// Claude, Codex or Gemini runs in `pane`, awake or asleep.
+    static func runsAgent(_ pane: Ghostty.SurfaceView) -> Bool {
+        ClaudeUsageRuntime.shared.sessions.contains(pane.id) || PaneAgentModels.shared.agents[pane.id] != nil
+            || PaneSleep.shared.phase(pane.id) != nil || CardController.launchedAgent(pane.title) != nil
+    }
+
+    /// The card is one plain shell: a slim header, and no bar.
+    static func isSlim(_ card: CardController, parents: [String: String]? = nil) -> Bool {
+        let rows = headerRows(of: card, parents: parents)
+        return rows.count == 1 && !runsAgent(rows[0])
+    }
+
     /// The terminal the card shows: its zoomed pane.
     static func shown(in card: CardController) -> Ghostty.SurfaceView? {
         if case .leaf(let view) = card.surfaceTree.zoomed { return view }
@@ -55,6 +71,7 @@ enum OrcaStack {
     static func headerHeight(of card: CardController, tabbed: Bool) -> CGFloat {
         let count = headerRows(of: card).count
         guard count > 0 else { return CardView.headerHeight }
+        if isSlim(card) { return slimHeight }
         return topPadding + CGFloat(tabbed ? 1 : count) * rowHeight + bottomPadding
     }
 
@@ -233,6 +250,8 @@ final class OrcaStackRows: NSView {
     private var slide: Timer?
     /// A faint line along the bottom, like the bar's on its top.
     private let edge = CALayer()
+    private var slim = false
+    private var agentsChanged: AnyCancellable?
 
     init(card: CardController, canvas: CanvasController) {
         self.card = card
@@ -243,6 +262,22 @@ final class OrcaStackRows: NSView {
         wantsLayer = true
         layer?.masksToBounds = true
         addSubview(host)
+        // An agent starts or ends in a lone card: its header grows or
+        // slims.
+        slim = OrcaStack.isSlim(card)
+        agentsChanged = Publishers.Merge3(
+            PaneAgentModels.shared.$agents.map { _ in () },
+            ClaudeUsageRuntime.shared.$sessions.map { _ in () },
+            PaneSleep.shared.$phases.map { _ in () }
+        )
+        .receive(on: DispatchQueue.main)
+        .sink { [weak self] in
+            guard let self else { return }
+            let now = OrcaStack.isSlim(self.card)
+            guard now != self.slim else { return }
+            self.slim = now
+            self.relayoutCard()
+        }
         edge.backgroundColor = NSColor.white.withAlphaComponent(0.06).cgColor
         layer?.addSublayer(edge)
         // The header is taller in Thread Mode: the card lays out again.
@@ -424,6 +459,8 @@ struct OrcaStackRowsContent: View {
     @ObservedObject private var agents = PaneAgentModels.shared
     @ObservedObject private var runtime = ClaudeRuntime.shared
     @ObservedObject private var modes = OrcaStackModes.shared
+    @ObservedObject private var usage = ClaudeUsageRuntime.shared
+    @ObservedObject private var sleep = PaneSleep.shared
 
     private static let space = "orca-stack"
 
@@ -437,7 +474,16 @@ struct OrcaStackRowsContent: View {
             let shown = lone ? rows.first : OrcaStack.shown(in: card)
             let tabbed = state.showsTabs
             VStack(spacing: 0) {
-                if tabbed {
+                if lone, let pane = rows.first, !OrcaStack.runsAgent(pane) {
+                    Text(topic(of: pane, royal: true))
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(OrcaLook.meta)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .padding(.horizontal, 12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(height: OrcaStack.slimHeight)
+                } else if tabbed {
                     HStack(spacing: 0) {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, pane in
                             row(pane, index: index, shown: pane === shown, tabbed: true, lone: lone)
