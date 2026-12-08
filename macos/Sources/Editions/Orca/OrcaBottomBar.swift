@@ -157,7 +157,7 @@ struct OrcaBottomBar: View {
         /// its drag goes on.
         var collapsed = false
         /// Room before it, and a divider in that room.
-        var gap = false
+        var gap: CGFloat = 0
         var divider = false
     }
 
@@ -183,7 +183,8 @@ struct OrcaBottomBar: View {
         var before: Bool?
         for index in items.indices where !items[index].collapsed {
             let isModule = items[index].module != nil
-            items[index].gap = before != nil
+            // Beside a drop target: as far as a module is from its divider.
+            if let before { items[index].gap = before && isModule ? Self.gap : (Self.gap - 1) / 2 }
             items[index].divider = before == true && isModule
             before = isModule
         }
@@ -195,11 +196,11 @@ struct OrcaBottomBar: View {
         return HStack(spacing: 0) {
             ForEach(slots) { slot in
                 HStack(spacing: 0) {
-                    if slot.gap {
+                    if slot.gap > 0 {
                         Rectangle()
                             .fill(OrcaLook.text.opacity(slot.divider ? 0.17 : 0))
                             .frame(width: 1, height: 16)
-                            .frame(width: Self.gap)
+                            .frame(width: slot.gap)
                     }
                     if let module = slot.module {
                         moduleView(module, collapsed: slot.collapsed)
