@@ -146,17 +146,6 @@ struct OrcaCanvasAttentionTests {
         #expect(Set(states.map { $0.color.hexString }).count == states.count)
     }
 
-    @Test func theCardDotIsAsBigOnScreenZoomedOutAsAt100Percent() {
-        let header = CGRect(x: 0, y: 0, width: 600, height: 28)
-        let full = OrcaCardDot.frame(in: header, zoom: 1)
-        #expect(full.width == OrcaCardDot.diameter)
-        // At the right end, clear of the title.
-        #expect(full.maxX == header.maxX - OrcaCardDot.inset)
-        for zoom: CGFloat in [0.25, 0.5] {
-            #expect(OrcaCardDot.frame(in: header, zoom: zoom).width * zoom == OrcaCardDot.diameter)
-        }
-        #expect(OrcaCardDot.frame(in: header, zoom: 2).width == OrcaCardDot.diameter)
-    }
 }
 
 private extension NSColor {

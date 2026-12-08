@@ -11,8 +11,7 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
 
 ### Seeing what needs you
 
-- **A dot on every card.** Each card shows a small status dot at the right
-  end of its title bar that stays readable when you zoom out, and zone labels count their agents: "1 needs
+- **Zone counts.** Zone labels count their agents: "1 needs
   permission · 2 need you · 3 working". A project label counts its features.
 - **It says why it waits.** When a terminal stops for you, it says "Needs
   your OK" (Claude asks to run something), "Has a question", "Failed" (an
@@ -231,6 +230,6 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
 ## Not checked on screen yet
 
 Everything here is covered by tests, but the edition was built overnight
-without launching the app. The first time you use it, look at: the card dot
-and zone counts, the Race sheet, the diff card's drag, the crew lines, and
+without launching the app. The first time you use it, look at: the zone
+counts, the Race sheet, the diff card's drag, the crew lines, and
 the Repeat row.

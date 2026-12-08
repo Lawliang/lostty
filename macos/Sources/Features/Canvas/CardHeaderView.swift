@@ -13,8 +13,6 @@ final class CardHeaderView: NSView {
     private weak var canvas: CanvasController?
     private let content: PassthroughHostingView<CardHeaderContent>
     private let rename: CardRenameButton
-    /// Orca: what the card's agents need.
-    private let dot: OrcaCardDot
     /// Orca: a row per terminal, when the card holds its royal's helpers.
     private let stack: OrcaStackRows
     /// Where a drag started, and where the cards it moves were then.
@@ -27,7 +25,6 @@ final class CardHeaderView: NSView {
         self.canvas = canvas
         let rename = CardRenameButton { [weak card] in card?.promptTabTitle() }
         self.rename = rename
-        dot = OrcaCardDot(card: card)
         stack = OrcaStackRows(card: card, canvas: canvas)
         content = PassthroughHostingView(rootView: CardHeaderContent(card: card) { rename.frame = $0 })
         super.init(frame: .zero)
@@ -35,7 +32,6 @@ final class CardHeaderView: NSView {
         addSubview(content)
         addSubview(rename)
         addSubview(stack)
-        addSubview(dot)
     }
 
     @available(*, unavailable)
@@ -58,9 +54,6 @@ final class CardHeaderView: NSView {
         content.isHidden = stacked
         stack.isHidden = !stacked
         rename.isHidden = stacked || LosttyWindowStyle.isMockup
-        // Orca: Tab Mode has no dot.
-        dot.frame = stacked && OrcaStackModes.shared.isTabbed(card.id)
-            ? .zero : OrcaCardDot.frame(in: bounds, zoom: enclosingScrollView?.magnification ?? 1)
     }
 
     override func mouseDown(with event: NSEvent) {
