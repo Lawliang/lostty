@@ -70,10 +70,12 @@ struct OrcaBottomBar: View {
                 .onChange(of: geometry.size.width) { _, now in width = now }
         })
         .background(OrcaBarAnchor(edit: edit))
-        // Edited, it takes the shown tab's tint.
         // Edited: the shown tab's wash. Under the pointer: the design's
         // fainter one (#FFFFFF03).
         .background(edit.editing ? OrcaLook.active : hovered ? OrcaLook.wash : .clear)
+        // A faint line on top, so the bar's edge shows against the
+        // terminal's empty space.
+        .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.06)).frame(height: 1) }
         .background(Color(nsColor: chrome))
         .animation(OrcaLook.quick, value: edit.editing)
         .animation(OrcaLook.quick, value: hovered)

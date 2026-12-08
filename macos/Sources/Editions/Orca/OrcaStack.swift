@@ -15,7 +15,7 @@ enum OrcaStack {
     /// Each row sits where a lone card's title does: no air above the
     /// first, and air below the last before the terminal.
     static let topPadding: CGFloat = 0
-    static let bottomPadding: CGFloat = 16
+    static let bottomPadding: CGFloat = 0
 
     /// The card's terminals in row order; empty when it isn't a stack (a
     /// lone pane, or splits the owner made).
