@@ -530,8 +530,9 @@ struct OrcaStackRowsContent: View {
         .stroke(lit ? OrcaLook.text : OrcaLook.meta, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
         .frame(width: 14, height: 14)
         .rotationEffect(.degrees(tabbed ? 180 : 0))
-        // Under the pointer: a 22 point circle, centered in the control.
-        .background(Circle().fill(Color.white.opacity(lit ? 0.035 : 0)).frame(width: 22, height: 22))
+        // A 22 point circle behind it whenever it shows; brighter under
+        // the pointer.
+        .background(Circle().fill(Color.white.opacity(lit ? 0.07 : 0.035)).frame(width: 22, height: 22))
         .frame(width: 22, height: 26)
         .opacity(visible ? 1 : 0)
         .animation(OrcaLook.quick, value: visible)
