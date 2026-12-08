@@ -176,7 +176,9 @@ final class OrcaStackModes: ObservableObject {
 enum OrcaLook {
     static let text = Color(red: 0xE8 / 255, green: 0xE2 / 255, blue: 0xEE / 255)
     static let meta = Color(red: 0xA3 / 255, green: 0x9B / 255, blue: 0xA9 / 255)
-    /// The shown or hovered tab, and the bottom bar while it's edited.
+    /// Under the pointer: a tab that isn't shown, and the bottom bar (#FFFFFF03).
+    static let wash = Color.white.opacity(3.0 / 255)
+    /// The shown tab, and the bottom bar while it's edited.
     static let tint = Color(red: 0x2B / 255, green: 0x28 / 255, blue: 0x31 / 255)
     static let surface = Color(red: 0x19 / 255, green: 0x17 / 255, blue: 0x1D / 255)
     static let quick = Animation.easeOut(duration: 0.1)
@@ -432,9 +434,11 @@ struct OrcaStackRowsContent: View {
         .frame(maxWidth: tabbed ? nil : .infinity, maxHeight: .infinity, alignment: .leading)
         // Its agent is working: smoke drifts behind the row's left.
         .background(alignment: .leading) { OrcaSmoke(working: working(pane)) }
-        // The shown row keeps the hover tint.
-        .background(shown || hovered ? OrcaLook.tint : .clear)
-        .animation(OrcaLook.quick, value: shown || hovered)
+        // The shown row is tinted; another under the pointer takes the
+        // bottom bar's faint white wash.
+        .background(shown ? OrcaLook.tint : hovered ? OrcaLook.wash : .clear)
+        .animation(OrcaLook.quick, value: shown)
+        .animation(OrcaLook.quick, value: hovered)
         .overlay(alignment: .leading) {
             if tabbed, index > 0 {
                 Rectangle().fill(Color.white.opacity(0.086)).frame(width: 1, height: 16)
