@@ -38,10 +38,15 @@ enum OrcaStack {
     /// The card's header: one row, the stack's rows (Thread Mode), or the
     /// one row its tabs share (Tab Mode).
     static func headerHeight(of card: CardController) -> CGFloat {
+        if let sliding = OrcaStackModes.shared.sliding[card.id] { return sliding }
+        return headerHeight(of: card, tabbed: OrcaStackModes.shared.isTabbed(card.id))
+    }
+
+    /// The header's height in Tab Mode (`tabbed`) or Thread Mode, settled.
+    static func headerHeight(of card: CardController, tabbed: Bool) -> CGFloat {
         let count = rows(of: card).count
         guard count > 0 else { return CardView.headerHeight }
-        let shownRows = OrcaStackModes.shared.isTabbed(card.id) ? 1 : count
-        return topPadding + CGFloat(shownRows) * rowHeight + bottomPadding
+        return topPadding + CGFloat(tabbed ? 1 : count) * rowHeight + bottomPadding
     }
 
     /// Shows `pane` in its card and gives it the keyboard.
@@ -165,6 +170,10 @@ final class OrcaStackModes: ObservableObject {
 
     @Published private(set) var tabbed: Set<UUID> = []
 
+    /// A card's header height while its change of mode slides
+    /// (OrcaStackRows), in place of the settled one.
+    var sliding: [UUID: CGFloat] = [:]
+
     func isTabbed(_ card: UUID) -> Bool { tabbed.contains(card) }
 
     func toggle(_ card: UUID) {
@@ -196,6 +205,9 @@ final class OrcaStackState: ObservableObject {
     @Published var hover: UUID?
     @Published var overChevron = false
     @Published var scroll: CGFloat = 0
+    /// The rows are drawn as Tab Mode's: it lags the mode while the header
+    /// slides up into it, so the rows fold away under the terminal.
+    @Published var showsTabs = false
     /// In the rows' own space, before the scroll.
     var frames: [UUID: CGRect] = [:]
     var chevron: CGRect = .null
@@ -209,11 +221,16 @@ final class OrcaStackRows: NSView {
     private let host: PassthroughHostingView<OrcaStackRowsContent>
     private let state = OrcaStackState()
     private var modes: AnyCancellable?
+    private var slide: Timer?
 
     init(card: CardController, canvas: CanvasController) {
         self.card = card
         host = PassthroughHostingView(rootView: OrcaStackRowsContent(card: card, canvas: canvas, state: state))
         super.init(frame: .zero)
+        state.showsTabs = OrcaStackModes.shared.isTabbed(card.id)
+        // While it slides, the header cuts the rows off at its bottom.
+        wantsLayer = true
+        layer?.masksToBounds = true
         addSubview(host)
         // The header is taller in Thread Mode: the card lays out again.
         modes = OrcaStackModes.shared.$tabbed.map { [id = card.id] in $0.contains(id) }.removeDuplicates().dropFirst()
@@ -230,7 +247,9 @@ final class OrcaStackRows: NSView {
 
     override func layout() {
         super.layout()
-        host.frame = bounds
+        // As tall as Thread Mode's rows, from the top: sliding, the header
+        // shows less of them, and they keep their places.
+        host.frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(bounds.height, OrcaStack.headerHeight(of: card, tabbed: false)))
         clampScroll()
     }
 
@@ -303,13 +322,50 @@ final class OrcaStackRows: NSView {
         if clamped != state.scroll { state.scroll = clamped }
     }
 
+    /// The header slides to the new mode's height: up into Tab Mode, the
+    /// rows folding away under the terminal, or down into Thread Mode,
+    /// uncovering them. The terminals hold their grids until it settles.
     private func modeChanged() {
+        let tabbed = isTabbed
+        let from = OrcaStackModes.shared.sliding[card.id] ?? bounds.height
+        let to = OrcaStack.headerHeight(of: card, tabbed: tabbed)
+        state.scroll = 0
+        if !tabbed { state.showsTabs = false }
+        slide?.invalidate()
+        let finish = { [weak self] in
+            guard let self else { return }
+            slide?.invalidate()
+            slide = nil
+            OrcaStackModes.shared.sliding[card.id] = nil
+            relayoutCard()
+            card.holdGrids(false)
+            if tabbed { withAnimation(OrcaLook.quick) { self.state.showsTabs = true } }
+            // Once the tabs have their places.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.revealShown() }
+        }
+        guard from != to, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return finish() }
+        card.holdGrids(true)
+        let start = CACurrentMediaTime(), duration = 0.2
+        let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let t = min(1, (CACurrentMediaTime() - start) / duration)
+                guard t < 1 else { return finish() }
+                // Ease in and out.
+                let eased = t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2
+                OrcaStackModes.shared.sliding[self.card.id] = from + (to - from) * eased
+                self.relayoutCard()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        slide = timer
+    }
+
+    private func relayoutCard() {
         var view: NSView? = self
         while let next = view, !(next is CardView) { view = next.superview }
         view?.needsLayout = true
-        state.scroll = 0
-        // Once the tabs have their places.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.revealShown() }
+        view?.layoutSubtreeIfNeeded()
     }
 
     /// Scrolls Tab Mode's row until the shown tab is in view.
@@ -354,7 +410,7 @@ struct OrcaStackRowsContent: View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
             let rows = OrcaStack.rows(of: card, parents: spawn.parents)
             let shown = OrcaStack.shown(in: card)
-            let tabbed = modes.isTabbed(card.id)
+            let tabbed = state.showsTabs
             VStack(spacing: 0) {
                 if tabbed {
                     HStack(spacing: 0) {
