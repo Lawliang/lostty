@@ -231,6 +231,8 @@ final class OrcaStackRows: NSView {
     private let state = OrcaStackState()
     private var modes: AnyCancellable?
     private var slide: Timer?
+    /// A faint line along the bottom, like the bar's on its top.
+    private let edge = CALayer()
 
     init(card: CardController, canvas: CanvasController) {
         self.card = card
@@ -241,6 +243,8 @@ final class OrcaStackRows: NSView {
         wantsLayer = true
         layer?.masksToBounds = true
         addSubview(host)
+        edge.backgroundColor = NSColor.white.withAlphaComponent(0.06).cgColor
+        layer?.addSublayer(edge)
         // The header is taller in Thread Mode: the card lays out again.
         modes = OrcaStackModes.shared.$tabbed.map { [id = card.id] in $0.contains(id) }.removeDuplicates().dropFirst()
             .sink { [weak self] tabbed in
@@ -264,6 +268,11 @@ final class OrcaStackRows: NSView {
         // As tall as Thread Mode's rows, from the top: sliding, the header
         // shows less of them, and they keep their places.
         host.frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(bounds.height, OrcaStack.headerHeight(of: card, tabbed: false)))
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        edge.frame = CGRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1)
+        edge.zPosition = 1
+        CATransaction.commit()
         clampScroll()
     }
 
