@@ -24,7 +24,7 @@ struct OrcaBottomBar: View {
     /// Each lane's modules, in the lane: wider than it when they scroll.
     @State private var tracks: [OrcaBarGroups.Lane: CGRect] = [:]
     /// The module whose artwork the pointer is on.
-    /// The pointer is on the bar: it takes a tab's hover tint.
+    /// The pointer is on the bar.
     @State private var hovered = false
     /// Whether the lanes scroll, held through a drag: switching mid-drag
     /// would rebuild the module being dragged and end its drag.
@@ -71,8 +71,11 @@ struct OrcaBottomBar: View {
         })
         .background(OrcaBarAnchor(edit: edit))
         // Edited, it takes the shown tab's tint.
-        .background(edit.editing || hovered ? OrcaLook.tint : Color(nsColor: chrome))
-        .animation(OrcaLook.quick, value: edit.editing || hovered)
+        // Under the pointer: the design's faint white wash (#FFFFFF03).
+        .background(Color.white.opacity(hovered && !edit.editing ? 3.0 / 255 : 0))
+        .background(edit.editing ? OrcaLook.tint : Color(nsColor: chrome))
+        .animation(OrcaLook.quick, value: edit.editing)
+        .animation(OrcaLook.quick, value: hovered)
         .onHover { hovered = $0 }
         .animation(.easeOut(duration: 0.15), value: model.showsApps)
         .task(id: watchesResources ? pane : nil) {
