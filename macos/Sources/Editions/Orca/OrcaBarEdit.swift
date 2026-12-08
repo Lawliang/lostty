@@ -29,7 +29,7 @@ final class OrcaBarEdit: ObservableObject {
     weak var anchor: OrcaBarAnchorView?
 
     private let store = OrcaBarStore.shared
-    private let pills = OrcaFloat(), ghost = OrcaFloat(), tip = OrcaFloat(), hint = OrcaFloat()
+    private let pills = OrcaFloat(), ghost = OrcaFloat(), tip = OrcaFloat()
     private var monitors: [Any] = []
     private var follow: Timer?
     /// Escape ended the drag; the press is still down.
@@ -135,12 +135,9 @@ final class OrcaBarEdit: ObservableObject {
         if nowOutside != outside {
             outside = nowOutside
             pills.setHidden(nowOutside)
-            if nowOutside, let bar = anchor.onScreen {
-                let size = hint.show(OrcaBarHint(), in: window, interactive: false)
-                hint.place(NSRect(x: bar.midX - size.width / 2, y: bar.minY - 2 - size.height, width: size.width, height: size.height))
-            } else {
-                hint.hide()
-            }
+            // Off the card the held pill turns red, with an X: a drop removes it.
+            let size = ghost.show(OrcaBarPill(module: module, lit: false, removing: nowOutside), in: window, interactive: false)
+            ghost.place(NSRect(x: mouse.x - size.width / 2, y: mouse.y - size.height / 2, width: size.width, height: size.height))
         }
         var next: Target?
         if anchor.bounds.contains(point) {
@@ -187,7 +184,6 @@ final class OrcaBarEdit: ObservableObject {
         target = nil
         outside = false
         ghost.hide()
-        hint.hide()
         pills.setHidden(false)
     }
 
@@ -314,14 +310,18 @@ struct OrcaBarAnchor: NSViewRepresentable {
 struct OrcaBarPill: View {
     let module: OrcaBarModule
     let lit: Bool
+    /// Held off the card: red, with the bar's X.
+    var removing = false
 
     var body: some View {
         HStack(spacing: 8) {
             icon.frame(width: 20, height: 20).foregroundStyle(OrcaLook.meta)
             Text(module.name).font(.system(size: 13)).foregroundStyle(OrcaLook.text)
+            if removing { OrcaBarCross().padding(.leading, 2) }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
+        .background(removing ? OrcaBarCross.red.opacity(0.28) : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .background(lit ? OrcaLook.tint : OrcaLook.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .fixedSize()
     }
@@ -408,13 +408,17 @@ private struct OrcaBarDrop: ViewModifier {
     }
 }
 
-/// Under the bar while a module from it is held outside the card.
-struct OrcaBarHint: View {
+/// The red X that removes a module.
+struct OrcaBarCross: View {
+    static let red = Color(red: 1, green: 0x45 / 255, blue: 0x4F / 255)
+
     var body: some View {
-        Text("Drop outside to remove")
-            .font(.system(size: 11.5, weight: .semibold))
-            .foregroundStyle(OrcaLook.meta)
-            .fixedSize()
+        ZStack {
+            Capsule().frame(width: 15, height: 2).rotationEffect(.degrees(45))
+            Capsule().frame(width: 15, height: 2).rotationEffect(.degrees(-45))
+        }
+        .foregroundStyle(Self.red)
+        .frame(width: 12, height: 12)
     }
 }
 

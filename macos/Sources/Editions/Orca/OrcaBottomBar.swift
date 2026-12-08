@@ -237,12 +237,8 @@ struct OrcaBottomBar: View {
                 isEnabled: edit.editing)
             // A bare red X takes the module out of the bar.
             control(shown: edit.editing, width: 26) {
-                ZStack {
-                    Capsule().frame(width: 15, height: 2).rotationEffect(.degrees(45))
-                    Capsule().frame(width: 15, height: 2).rotationEffect(.degrees(-45))
-                }
-                .foregroundStyle(Color(red: 1, green: 0x45 / 255, blue: 0x4F / 255))
-                .offset(x: 2)
+                OrcaBarCross()
+                    .offset(x: 2)
                 .frame(width: 26, height: 30)
                 .contentShape(Rectangle())
                 .onTapGesture { edit.remove(module) }
