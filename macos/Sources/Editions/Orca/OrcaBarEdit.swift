@@ -36,7 +36,7 @@ final class OrcaBarEdit: ObservableObject {
     private var cancelled = false
     private var tipOwner: String?
 
-    static let pillsHeight: CGFloat = 8 + 34 + 4
+    static let pillsHeight: CGFloat = 8 + 34 + 25
     static let slideIn = Animation.timingCurve(0.2, 0.75, 0.25, 1, duration: 0.17)
 
     func toggle() {
@@ -92,7 +92,7 @@ final class OrcaBarEdit: ObservableObject {
         follow?.invalidate()
         follow = nil
         // Once the pills have slid back up.
-        let wait = 0.19 + 0.04 * Double(store.groups.available.count)
+        let wait = 0.19 + 0.04 * Double(max(0, store.groups.available.count - 1))
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
             guard let self, !self.editing else { return }
             self.pills.hide()
@@ -347,9 +347,9 @@ struct OrcaBarPill: View {
     }
 }
 
-/// A line of help, then the modules the bar lacks as pills. They drop
-/// down from behind the card's bottom edge one after another, the line
-/// first, and slide back up in the same order to close.
+/// The modules the bar lacks, as pills that drop down from behind the
+/// card's bottom edge, one after another. One under the pointer says
+/// "Drag to add" beneath it.
 struct OrcaBarPills: View {
     @ObservedObject var edit: OrcaBarEdit
     @ObservedObject private var store = OrcaBarStore.shared
@@ -358,17 +358,23 @@ struct OrcaBarPills: View {
 
     var body: some View {
         ScrollView(.horizontal) {
-            HStack(alignment: .center, spacing: 8) {
-                Text("Drag to add or move tabs")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(height: 15)
-                    .padding(.leading, 12)
-                    .padding(.trailing, 4)
-                    .modifier(drop(0))
-                    .accessibilityHidden(true)
+            HStack(alignment: .top, spacing: 8) {
                 ForEach(Array(store.groups.available.enumerated()), id: \.element) { index, module in
+                    let lit = hovered == module && edit.dragging == nil
                     OrcaBarPill(module: module, lit: hovered == module)
+                        .overlay(alignment: .bottom) {
+                            Text("Drag to add")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.top, 3)
+                                .offset(y: lit ? 0 : -20)
+                                .opacity(lit ? 1 : 0)
+                                .frame(width: 110, height: 22, alignment: .top)
+                                .clipped()
+                                .offset(y: 22)
+                                .animation(reduceMotion ? nil : .timingCurve(0.2, 0.75, 0.25, 1, duration: 0.14), value: lit)
+                                .allowsHitTesting(false)
+                        }
                         .animation(OrcaLook.quick, value: hovered)
                         .onHover { inside in
                             if inside { hovered = module } else if hovered == module { hovered = nil }
@@ -376,19 +382,19 @@ struct OrcaBarPills: View {
                         .gesture(DragGesture(minimumDistance: 3)
                             .onChanged { _ in edit.dragChanged(module, installed: false) }
                             .onEnded { _ in edit.dragEnded() })
-                        .modifier(drop(index + 1))
+                        .modifier(drop(index))
                         .accessibilityLabel("\(module.name): drag to add")
                 }
             }
             .padding(.top, 8)
-            .padding(.bottom, 4)
+            .padding(.bottom, 25)
         }
         .scrollIndicators(.hidden)
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: OrcaBarEdit.pillsHeight, alignment: .top)
     }
 
-    /// The drop for the `index`th thing in the row.
+    /// The drop for the `index`th pill.
     private func drop(_ index: Int) -> OrcaBarDrop {
         OrcaBarDrop(open: edit.pillsOpen, delay: reduceMotion ? nil : Double(index) * 0.04)
     }
