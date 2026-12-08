@@ -32,6 +32,9 @@ final class OrcaBarEdit: ObservableObject {
     private let pills = OrcaFloat(), ghost = OrcaFloat(), tip = OrcaFloat()
     private var monitors: [Any] = []
     private var follow: Timer?
+    /// The module the drag last swapped places with, until the pointer
+    /// is off it.
+    private var passed: OrcaBarModule?
     /// Escape ended the drag; the press is still down.
     private var cancelled = false
     private var tipOwner: String?
@@ -144,12 +147,28 @@ final class OrcaBarEdit: ObservableObject {
             let lane = lane(at: point.x)
             // Over the gap it opened, it stays: the gap moving under the
             // pointer would otherwise flip it back and forth.
+            let others = store.groups[lane].filter { $0 != module }
+            let under = others.firstIndex { other in frames[other.rawValue].map { $0.minX...$0.maxX ~= point.x } ?? false }
+            if under.map({ others[$0] }) != passed { passed = nil }
             if let target, target.lane == lane, let gap = frames["target." + lane.rawValue], gap.minX...gap.maxX ~= point.x {
                 next = target
+            } else if let under, let target, target.lane == lane {
+                // Onto a neighbour: it's taken as headed past it, so the
+                // two swap at once. Once per pass, or the neighbour sliding
+                // under the pointer would swap them back.
+                if passed == nil {
+                    passed = others[under]
+                    next = Target(lane: lane, index: target.index <= under ? under + 1 : under)
+                } else {
+                    next = target
+                }
             } else {
-                let midpoints = store.groups[lane].filter { $0 != module }.compactMap { frames[$0.rawValue]?.midX }
+                let midpoints = others.compactMap { frames[$0.rawValue]?.midX }
                 next = Target(lane: lane, index: OrcaBarGroups.insertionIndex(x: point.x, midpoints: midpoints, reversed: lane == .right))
+                passed = under.map { others[$0] }
             }
+        } else {
+            passed = nil
         }
         if next != target {
             withAnimation(OrcaLook.slide) { target = next }
@@ -180,6 +199,7 @@ final class OrcaBarEdit: ObservableObject {
 
     private func resetDrag() {
         dragging = nil
+        passed = nil
         fromInstalled = false
         target = nil
         outside = false
