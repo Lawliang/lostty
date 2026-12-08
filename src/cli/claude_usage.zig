@@ -33,7 +33,7 @@ pub fn run(gpa: Allocator) !u8 {
     if (std.posix.getenv(protocol.surface_env) == null) return 0;
 
     const json = (usage.report(alloc, input) catch return 0) orelse return 0;
-    const tmux = std.posix.getenv("TMUX") != null;
+    const tmux = claude_state.inTmux();
     const seq = protocol.encodeUserVar(alloc, usage.user_var_name, json, tmux) catch return 0;
     const tty = claude_state.openTerminal(alloc) orelse return 0;
     defer tty.close();
