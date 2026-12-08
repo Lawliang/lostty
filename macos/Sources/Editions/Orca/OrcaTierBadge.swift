@@ -93,7 +93,7 @@ final class OrcaTierBadge: NSView {
     private func refresh(_ parents: [String: String]) {
         tier = card.map { OrcaTier.of($0.surfaceTree.map(\.id), parents: parents) }
         // A stack's rows show each terminal's tier instead (OrcaStack).
-        isHidden = card.map { !OrcaStack.rows(of: $0, parents: parents).isEmpty } ?? false
+        isHidden = card.map { !OrcaStack.headerRows(of: $0, parents: parents).isEmpty } ?? false
     }
 
     override func layout() {

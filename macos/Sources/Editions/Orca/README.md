@@ -118,6 +118,9 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   it's royal. A card another terminal opened (or a race) wears a
   peasant's brown wool cap the same way: it's a peasant, and can't open
   more. Hover the badge to read which.
+  In the Quiet Precision look the corner badge goes: every card's header
+  is a row like a stack's (logo, job, crown or cap, name, then title),
+  so a lone card looks the same as one with helpers.
 - **Change a card's tier.** Right-click a card's title bar. A peasant
   has Make Royal: its line goes and it can open terminals again (handy
   when its royal was closed). A royal has Make Peasant…: the cards it

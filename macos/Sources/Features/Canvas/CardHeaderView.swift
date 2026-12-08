@@ -54,7 +54,7 @@ final class CardHeaderView: NSView {
         super.layout()
         content.frame = bounds
         stack.frame = bounds
-        let stacked = !OrcaStack.rows(of: card).isEmpty
+        let stacked = !OrcaStack.headerRows(of: card).isEmpty
         content.isHidden = stacked
         stack.isHidden = !stacked
         rename.isHidden = stacked || LosttyWindowStyle.isMockup

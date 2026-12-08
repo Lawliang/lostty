@@ -29,6 +29,15 @@ enum OrcaStack {
         return panes.filter { !helper($0) } + panes.filter(helper)
     }
 
+    /// The rows the header draws: a stack's, or a lone terminal's one row,
+    /// so every card has the same header.
+    static func headerRows(of card: CardController, parents: [String: String]? = nil) -> [Ghostty.SurfaceView] {
+        let stack = rows(of: card, parents: parents)
+        guard stack.isEmpty, LosttyWindowStyle.isMockup else { return stack }
+        let panes = Array(card.surfaceTree)
+        return panes.count == 1 ? panes : []
+    }
+
     /// The terminal the card shows: its zoomed pane.
     static func shown(in card: CardController) -> Ghostty.SurfaceView? {
         if case .leaf(let view) = card.surfaceTree.zoomed { return view }
@@ -44,7 +53,7 @@ enum OrcaStack {
 
     /// The header's height in Tab Mode (`tabbed`) or Thread Mode, settled.
     static func headerHeight(of card: CardController, tabbed: Bool) -> CGFloat {
-        let count = rows(of: card).count
+        let count = headerRows(of: card).count
         guard count > 0 else { return CardView.headerHeight }
         return topPadding + CGFloat(tabbed ? 1 : count) * rowHeight + bottomPadding
     }
@@ -413,14 +422,16 @@ struct OrcaStackRowsContent: View {
         // Titles and names change without telling SwiftUI: a look each
         // second.
         TimelineView(.periodic(from: .now, by: 1)) { _ in
-            let rows = OrcaStack.rows(of: card, parents: spawn.parents)
-            let shown = OrcaStack.shown(in: card)
+            let rows = OrcaStack.headerRows(of: card, parents: spawn.parents)
+            // A lone terminal is the one shown; it has no mode to switch.
+            let lone = rows.count == 1
+            let shown = lone ? rows.first : OrcaStack.shown(in: card)
             let tabbed = state.showsTabs
             VStack(spacing: 0) {
                 if tabbed {
                     HStack(spacing: 0) {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, pane in
-                            row(pane, index: index, shown: pane === shown, tabbed: true)
+                            row(pane, index: index, shown: pane === shown, tabbed: true, lone: lone)
                         }
                     }
                     .frame(height: OrcaStack.rowHeight)
@@ -431,7 +442,7 @@ struct OrcaStackRowsContent: View {
                 } else {
                     VStack(spacing: 0) {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, pane in
-                            row(pane, index: index, shown: pane === shown, tabbed: false)
+                            row(pane, index: index, shown: pane === shown, tabbed: false, lone: lone)
                                 .frame(height: OrcaStack.rowHeight)
                         }
                     }
@@ -448,8 +459,11 @@ struct OrcaStackRowsContent: View {
     /// A copy of a lone card's title bar: the agent's logo, then its job,
     /// tier and name above its title. A row in Thread Mode, a tab in Tab
     /// Mode.
-    private func row(_ pane: Ghostty.SurfaceView, index: Int, shown: Bool, tabbed: Bool) -> some View {
+    private func row(_ pane: Ghostty.SurfaceView, index: Int, shown: Bool, tabbed: Bool, lone: Bool) -> some View {
         let royal = index == 0
+        // A lone terminal's mark is its card's tier: a helper opened from
+        // another card wears the cap.
+        let crowned = lone ? OrcaTier.of([pane.id], parents: spawn.parents) == .royal : royal
         // Claude's own session name, else its tmux session's (wt-3-2), so
         // every row says which terminal it is.
         let name = canvas.flatMap { canvas in
@@ -469,7 +483,7 @@ struct OrcaStackRowsContent: View {
                 if job != nil || name != nil {
                     HStack(spacing: 7) {
                         if let job { Text(job) }
-                        OrcaTierGlyph(royal: royal).frame(width: 12, height: 11)
+                        OrcaTierGlyph(royal: crowned).frame(width: 12, height: 11)
                         if let name { Text(name).opacity(0.76) }
                     }
                     .font(.system(size: 11.5, weight: .semibold))
@@ -489,7 +503,7 @@ struct OrcaStackRowsContent: View {
             }
             // Every tab keeps the chevron's room, so none shifts; only the
             // shown one has it.
-            if shown || tabbed { chevron(visible: shown && hovered, tabbed: tabbed) }
+            if !lone, shown || tabbed { chevron(visible: shown && hovered, tabbed: tabbed) }
             if !tabbed { Spacer(minLength: 6) }
         }
         // In Thread Mode a helper sits under its royal, indented.
