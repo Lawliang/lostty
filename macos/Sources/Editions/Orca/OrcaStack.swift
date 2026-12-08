@@ -234,8 +234,13 @@ final class OrcaStackRows: NSView {
         addSubview(host)
         // The header is taller in Thread Mode: the card lays out again.
         modes = OrcaStackModes.shared.$tabbed.map { [id = card.id] in $0.contains(id) }.removeDuplicates().dropFirst()
-            .sink { [weak self] _ in
-                DispatchQueue.main.async { self?.modeChanged() }
+            .sink { [weak self] tabbed in
+                guard let self else { return }
+                // Held at the old mode's height until the slide starts, so
+                // no layout in between jumps it there.
+                let modes = OrcaStackModes.shared
+                modes.sliding[self.card.id] = modes.sliding[self.card.id] ?? OrcaStack.headerHeight(of: self.card, tabbed: !tabbed)
+                DispatchQueue.main.async { self.modeChanged() }
             }
     }
 
@@ -327,7 +332,7 @@ final class OrcaStackRows: NSView {
     /// uncovering them. The terminals hold their grids until it settles.
     private func modeChanged() {
         let tabbed = isTabbed
-        let from = OrcaStackModes.shared.sliding[card.id] ?? bounds.height
+        let from = OrcaStackModes.shared.sliding[card.id] ?? OrcaStack.headerHeight(of: card, tabbed: !tabbed)
         let to = OrcaStack.headerHeight(of: card, tabbed: tabbed)
         state.scroll = 0
         if !tabbed { state.showsTabs = false }
