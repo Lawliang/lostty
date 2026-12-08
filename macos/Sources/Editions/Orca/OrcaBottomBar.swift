@@ -71,9 +71,10 @@ struct OrcaBottomBar: View {
         })
         .background(OrcaBarAnchor(edit: edit))
         // Edited, it takes the shown tab's tint.
-        // Under the pointer: the design's faint white wash (#FFFFFF03).
-        .background(hovered && !edit.editing ? OrcaLook.wash : .clear)
-        .background(edit.editing ? OrcaLook.tint : Color(nsColor: chrome))
+        // Edited: the shown tab's wash. Under the pointer: the design's
+        // fainter one (#FFFFFF03).
+        .background(edit.editing ? OrcaLook.active : hovered ? OrcaLook.wash : .clear)
+        .background(Color(nsColor: chrome))
         .animation(OrcaLook.quick, value: edit.editing)
         .animation(OrcaLook.quick, value: hovered)
         .onHover { hovered = $0 }
