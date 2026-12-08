@@ -121,6 +121,10 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   In the Quiet Precision look the corner badge goes: every card's header
   is a row like a stack's (logo, job, crown or cap, name, then title),
   so a lone card looks the same as one with helpers.
+  A plain shell (no Claude, Codex or Gemini running) has no bottom bar;
+  on its own in a card, its header slims to a strip with its folder, which
+  you still drag the card by. The tabs and bar come back when an agent
+  starts.
 - **Change a card's tier.** Right-click a card's title bar. A peasant
   has Make Royal: its line goes and it can open terminals again (handy
   when its royal was closed). A royal has Make Peasant…: the cards it
