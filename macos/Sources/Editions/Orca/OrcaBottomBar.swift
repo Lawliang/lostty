@@ -227,13 +227,14 @@ struct OrcaBottomBar: View {
         HStack(spacing: 0) {
             HStack(spacing: 0) {
                 // A closed hand left of the artwork: this is what drags.
-                control(shown: edit.editing && hoverFace == module && edit.dragging == nil, fromLeading: false) {
+                control(shown: edit.editing && hoverFace == module && edit.dragging == nil, width: 28, fromLeading: false) {
                     ZStack {
                         OrcaGlyph(path: OrcaBarArt.hand, box: CGRect(x: 2, y: 3, width: 20, height: 20)).fill(OrcaLook.meta)
                         OrcaGlyph(path: OrcaBarArt.knuckles, box: CGRect(x: 2, y: 3, width: 20, height: 20))
                             .stroke(OrcaLook.tint, style: StrokeStyle(lineWidth: 0.9, lineCap: .round))
                     }
                     .frame(width: 20, height: 20)
+                    .frame(width: 28, alignment: .leading)
                 }
                 face(module)
             }
@@ -249,14 +250,15 @@ struct OrcaBottomBar: View {
                     .onEnded { _ in edit.dragEnded() },
                 isEnabled: edit.editing)
             // A bare red X takes the module out of the bar.
-            control(shown: edit.editing) {
+            control(shown: edit.editing, width: 26) {
                 ZStack {
                     Capsule().frame(width: 15, height: 2).rotationEffect(.degrees(45))
                     Capsule().frame(width: 15, height: 2).rotationEffect(.degrees(-45))
                 }
                 .foregroundStyle(Color(red: 1, green: 0x45 / 255, blue: 0x4F / 255))
-                .offset(x: -1)
-                .frame(width: 22, height: 30)
+                // The hand and the X each stand 8 points off the artwork.
+                .offset(x: 2)
+                .frame(width: 26, height: 30)
                 .contentShape(Rectangle())
                 .onTapGesture { edit.remove(module) }
                 .accessibilityElement()
@@ -273,13 +275,15 @@ struct OrcaBottomBar: View {
         .opacity(collapsed ? 0 : 1)
     }
 
-    /// A 22 point control that slides out from the artwork's side: the X
+    /// A control that slides out from the artwork's side: the X
     /// on its right, the hand on its left.
-    private func control(shown: Bool, fromLeading: Bool = true, @ViewBuilder _ content: () -> some View) -> some View {
+    private func control(
+        shown: Bool, width: CGFloat, fromLeading: Bool = true, @ViewBuilder _ content: () -> some View
+    ) -> some View {
         content()
-            .frame(width: 22, height: 30)
-            .offset(x: shown ? 0 : fromLeading ? -22 : 22)
-            .frame(width: shown ? 22 : 0, height: 30, alignment: fromLeading ? .leading : .trailing)
+            .frame(width: width, height: 30)
+            .offset(x: shown ? 0 : fromLeading ? -width : width)
+            .frame(width: shown ? width : 0, height: 30, alignment: fromLeading ? .leading : .trailing)
             .clipped()
             .opacity(shown ? 1 : 0)
             .allowsHitTesting(shown)
