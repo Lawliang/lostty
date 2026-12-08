@@ -57,7 +57,7 @@ pub fn run(gpa: Allocator) !u8 {
         try err.writeAll("agent: run this in a Lostty terminal\n");
         return 1;
     }
-    const seq = try protocol.encodeUserVar(alloc, user_var_name, try ticket.json(alloc, request.slice()), std.posix.getenv("TMUX") != null);
+    const seq = try protocol.encodeUserVar(alloc, user_var_name, try ticket.json(alloc, request.slice()), claude_state.inTmux());
     const tty = claude_state.openTerminal(alloc) orelse {
         try err.writeAll("agent: can't reach this pane's terminal\n");
         return 1;
