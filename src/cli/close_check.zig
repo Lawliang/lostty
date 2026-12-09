@@ -62,6 +62,35 @@ fn parse(argv: []const []const u8) ?[]const u8 {
     return answer;
 }
 
+/// The `done` or `pending` a shell command line answers with, when it runs
+/// `lostty +close-check` (by any path to lostty, quoted or not); nil for
+/// any other command. Gemini runs commands in a sandbox that can't reach
+/// the pane's terminal, so its tool hook answers for it (claude_state).
+pub fn answerIn(command: []const u8) ?[]const u8 {
+    var words = std.mem.tokenizeAny(u8, command, " \t\n;&|");
+    var last: []const u8 = "";
+    while (words.next()) |word| {
+        defer last = word;
+        if (!std.mem.eql(u8, word, "+close-check")) continue;
+        if (!std.mem.endsWith(u8, std.mem.trimRight(u8, last, "\"'}"), "lostty")) continue;
+        const answer = std.mem.trim(u8, words.peek() orelse return null, "\"'");
+        if (std.mem.eql(u8, answer, "done") or std.mem.eql(u8, answer, "pending")) return answer;
+        return null;
+    }
+    return null;
+}
+
+test "close-check: answerIn" {
+    const t = std.testing;
+    try t.expectEqualStrings("done", answerIn("lostty +close-check done").?);
+    try t.expectEqualStrings("pending", answerIn("\"${LOSTTY_BIN:-lostty}\" +close-check pending").?);
+    try t.expectEqualStrings("done", answerIn("cd /tmp && /Applications/Lostty.app/Contents/MacOS/lostty +close-check done").?);
+    try t.expect(answerIn("lostty +close-check maybe") == null);
+    try t.expect(answerIn("lostty +close-check") == null);
+    try t.expect(answerIn("echo +close-check done") == null);
+    try t.expect(answerIn("git status") == null);
+}
+
 test "close-check: parse" {
     const t = std.testing;
     try t.expectEqualStrings("done", parse(&.{ "lostty", "+close-check", "done" }).?);
