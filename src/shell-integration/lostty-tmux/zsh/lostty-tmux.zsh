@@ -63,6 +63,44 @@ _lostty_preexec() {
     _lostty_ran=1
 }
 
+# Orca: the agent a new pane starts (LOSTTY_START, its command line, and
+# LOSTTY_START_PROGRAM, the program it runs). .zshenv starts it before the
+# user's .zprofile and .zshrc, the slow part, with the PATH their last full
+# shell had (cached at each first prompt); then the shell starts as usual.
+# With no cache yet, or the program not on it, it starts at the first prompt.
+builtin typeset -g _lostty_start=${LOSTTY_START-} _lostty_start_program=${LOSTTY_START_PROGRAM-}
+builtin unset LOSTTY_START LOSTTY_START_PROGRAM
+builtin typeset -g _lostty_path_cache=${XDG_CACHE_HOME:-$HOME/.cache}/lostty/shell-path _lostty_path_saved=
+
+_lostty_start_early() {
+    [[ -n $_lostty_start && -n $_lostty_start_program && -r $_lostty_path_cache ]] || builtin return 0
+    builtin local cached line=$_lostty_start
+    cached=$(<$_lostty_path_cache)
+    [[ -n $cached ]] || builtin return 0
+    ( builtin export PATH=$cached; builtin whence -p -- "$_lostty_start_program" >/dev/null ) || builtin return 0
+    _lostty_start=
+    _lostty_precmd
+    _lostty_preexec
+    ( builtin export PATH=$cached; builtin eval "$line" )
+}
+
+_lostty_start_late() {
+    [[ -n $_lostty_start ]] || builtin return 0
+    builtin local line=$_lostty_start
+    _lostty_start=
+    _lostty_preexec
+    builtin eval "$line"
+}
+
+_lostty_save_path() {
+    [[ -z $_lostty_path_saved ]] || builtin return 0
+    _lostty_path_saved=1
+    command mkdir -p -- "${_lostty_path_cache:h}" 2>/dev/null &&
+        builtin print -r -- "$PATH" >| "$_lostty_path_cache" 2>/dev/null
+}
+
 builtin autoload -Uz add-zsh-hook
 add-zsh-hook precmd _lostty_precmd
+add-zsh-hook precmd _lostty_save_path
+add-zsh-hook precmd _lostty_start_late
 add-zsh-hook preexec _lostty_preexec

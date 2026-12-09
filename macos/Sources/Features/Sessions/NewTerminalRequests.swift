@@ -91,7 +91,14 @@ final class NewTerminalRequests {
         guard let ghostty else { return .failed("Lostty on your Mac isn't ready yet.") }
         var config = Ghostty.SurfaceConfiguration()
         config.workingDirectory = folder
-        if let start = RepoSetup.firstLine(in: folder, command: request.startCommand) { config.initialInput = start + "\n" }
+        // Orca: an agent starts ahead of the shell's startup files, behind the splash.
+        let start = RepoSetup.firstLine(in: folder, command: request.startCommand)
+        if let start, let agent = request.agent {
+            config.environmentVariables["LOSTTY_START"] = start
+            config.environmentVariables["LOSTTY_START_PROGRAM"] = agent.command
+        } else if let start {
+            config.initialInput = start + "\n"
+        }
         let made: BaseTerminalController
         // Orca: a helper in its asker's own worktree joins the asker's card.
         var joined: Ghostty.SurfaceView?
@@ -114,6 +121,7 @@ final class NewTerminalRequests {
         guard let pane = joined?.id ?? made.surfaceTree.first(where: { _ in true })?.id else {
             return .failed("Couldn't open a window on your Mac.")
         }
+        if let agent = request.agent, start != nil { AgentSplash.shared.show(pane, agent: agent.name) }
         if let title = request.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
             if joined != nil {
                 OrcaRowTitles.shared.set(title, for: pane, open: Set(LastSessionStore.openPanes().map(\.uuidString)))

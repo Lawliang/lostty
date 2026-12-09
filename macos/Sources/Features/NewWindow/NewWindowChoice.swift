@@ -48,26 +48,36 @@ enum NewWindowChoice {
         ) { [weak controller, weak sidebar] folder, agent in
             sidebar?.newWindowPrompt = nil
             guard let controller else { return }
+            // Orca: a new folder's .lostty/setup runs first, then the agent.
+            let command = agent?.commandLine([])
+            let line = folder.flatMap { RepoSetup.firstLine(in: $0, command: command) } ?? command
+            // Orca: in a new terminal the shell starts the agent itself, ahead
+            // of its startup files, behind the splash.
+            if let folder, let agent, let line {
+                let start = ["LOSTTY_START": line, "LOSTTY_START_PROGRAM": agent.command]
+                guard let surface = restart(controller, in: folder, config: config, environment: start) else { return }
+                AgentSplash.shared.show(surface.id, agent: agent.name)
+                return
+            }
             let surface = folder.flatMap { restart(controller, in: $0, config: config) } ?? controller.focusedSurface
             guard let surface else { return }
             if folder == nil { Ghostty.moveFocus(to: surface) }
-            // Orca: a new folder's .lostty/setup runs first, then the agent.
-            let command = agent?.commandLine([])
-            if let line = folder.flatMap({ RepoSetup.firstLine(in: $0, command: command) }) ?? command {
-                SessionRestore.type(line, into: surface.id)
-            }
+            if let line { SessionRestore.type(line, into: surface.id) }
         }
     }
 
     /// The window's or card's terminal starts over in `folder`; the first
-    /// one's shell (and its tmux session) ends.
+    /// one's shell (and its tmux session) ends. `environment` goes to the
+    /// new shell (Orca: the agent it starts).
     @discardableResult
     private static func restart(
-        _ controller: BaseTerminalController, in folder: String, config: Ghostty.SurfaceConfiguration?
+        _ controller: BaseTerminalController, in folder: String, config: Ghostty.SurfaceConfiguration?,
+        environment: [String: String] = [:]
     ) -> Ghostty.SurfaceView? {
         guard let app = controller.ghostty.app else { return nil }
         var there = config ?? Ghostty.SurfaceConfiguration()
         there.workingDirectory = folder
+        there.environmentVariables.merge(environment) { _, new in new }
         let surface = Ghostty.SurfaceView(app, baseConfig: there)
         let old = Array(controller.surfaceTree)
         controller.surfaceTree = .init(view: surface)

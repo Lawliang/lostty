@@ -73,6 +73,15 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   where you can see it.
 - **Pick the agent.** A new card (⌘T, ⌘N) asks which agent starts in it:
   1 Claude, 2 Codex, 3 Gemini. Return is Claude, Esc is just a shell.
+- **Agents start fast, behind a splash.** The agent you pick starts before
+  your shell's startup files (`.zprofile`, `.zshrc`), which often take over
+  a second, using the PATH your last terminal had. Until it's ready, the
+  terminal shows the Lostty wordmark with a band of light running through
+  it. The splash lifts when the agent says it started, when you press a
+  key, or after 5 seconds. Your shell starts as usual once the agent quits.
+  Agents that open agents (`lostty +open-terminal`) start the same way.
+  The first terminal after an install starts the agent at the prompt, as
+  before, while Lostty learns your PATH.
 - **Agents can open agents.** An agent can open another agent's card beside
   its own (Claude, Codex or Gemini), with a first message and a title
   (`--title`). The new card shows its branch from the start. Cards opened that way can't open more, so
