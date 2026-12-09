@@ -288,7 +288,10 @@ final class OrcaStackState: ObservableObject {
     /// The card is in view: its rows look for new titles each second.
     @Published var onScreen = true
     /// In the rows' own space, before the scroll.
-    var frames: [UUID: CGRect] = [:]
+    var frames: [UUID: CGRect] = [:] {
+        didSet { if frames != oldValue { framesChanged?() } }
+    }
+    var framesChanged: (() -> Void)?
     var chevron: CGRect = .null
 }
 
@@ -301,6 +304,7 @@ final class OrcaStackRows: NSView {
     private let state = OrcaStackState()
     private var modes: AnyCancellable?
     private var slide: Timer?
+    private var revealPending = false
     /// A faint line along the bottom, like the bar's on its top.
     private let edge = CALayer()
     private var slim = false
@@ -330,6 +334,17 @@ final class OrcaStackRows: NSView {
             guard now != self.slim else { return }
             self.slim = now
             self.relayoutCard()
+        }
+        // Tabs report their places a layout after they appear: the scroll
+        // waits for them, or Thread Mode's full-width rows would set it.
+        state.framesChanged = { [weak self] in
+            guard let self else { return }
+            if revealPending, state.showsTabs {
+                revealPending = false
+                revealShown()
+            } else {
+                clampScroll()
+            }
         }
         edge.backgroundColor = NSColor.white.withAlphaComponent(0.06).cgColor
         layer?.addSublayer(edge)
@@ -471,7 +486,10 @@ final class OrcaStackRows: NSView {
             slide?.invalidate()
             slide = nil
             OrcaStackModes.shared.sliding[card.id] = nil
-            if tabbed { withAnimation(OrcaLook.quick) { self.state.showsTabs = true } }
+            if tabbed {
+                revealPending = true
+                withAnimation(OrcaLook.quick) { self.state.showsTabs = true }
+            }
             relayoutCard()
             card.holdGrids(false)
             // Once the tabs have their places: the shown one in view, and the
@@ -562,7 +580,7 @@ struct OrcaStackRowsContent: View {
             let lone = rows.count == 1
             let shown = lone ? rows.first : OrcaStack.shown(in: card)
             let tabbed = state.showsTabs && !lone
-            VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
                 if lone, let pane = rows.first, !OrcaStack.runsAgent(pane) {
                     Text(topic(of: pane, royal: true))
                         .font(.system(size: 11.5, weight: .semibold))
@@ -582,7 +600,10 @@ struct OrcaStackRowsContent: View {
                     .frame(height: OrcaStack.rowHeight)
                     .coordinateSpace(name: Self.space)
                     .offset(x: -state.scroll)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // minWidth 0: tabs wider than the header don't widen the
+                    // frame, which the stack would then center, pushing the
+                    // first tab past the left edge.
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                     .clipped()
                 } else {
                     VStack(spacing: 0) {
