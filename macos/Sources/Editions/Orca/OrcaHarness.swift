@@ -27,6 +27,8 @@ enum OrcaHarness {
         use the lostty-open-terminal skill. For work that must come back, ask the owner or the \
         project's manager to put it on the board as a ticket. To show the owner a chart, table or diagram, \
         write it as an HTML file and run `lostty +visual <file>`: it opens in a card beside you. \
+        Iterating on the same thing, rewrite that file and run it again: its tab reloads. A new topic \
+        gets a new file, which opens as a new tab in the same card. \
         When you start work, name its kind with `lostty +job "<Feature|Refactor|Bug fix|Performance|Explore>"`: \
         it shows on your terminal's row.
         """
