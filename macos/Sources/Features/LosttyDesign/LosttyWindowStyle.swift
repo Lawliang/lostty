@@ -15,7 +15,7 @@ enum LosttyWindowStyle {
 
     /// The mockup's terminal text, background and bars.
     static let mockupText = RGB(r: 0xE8, g: 0xE2, b: 0xEE)
-    static let mockupBackground = RGB(r: 0x19, g: 0x17, b: 0x1D)
+    static let mockupBackground = RGB(r: 0x12, g: 0x12, b: 0x12)
     static let mockupBar = RGB(r: 0x2C, g: 0x28, b: 0x32)
     /// A card's edge, outside its content (Quiet Precision).
     static let mockupEdge = RGB(r: 0x38, g: 0x33, b: 0x3E)
@@ -76,7 +76,7 @@ enum LosttyWindowStyle {
         adjust-cell-height = 30%
         window-padding-x = 12
         window-padding-y = 16,0
-        background = #19171D
+        background = #121212
         foreground = #E8E2EE
         cursor-color = #E8E2EE
         selection-background = #3A3442
