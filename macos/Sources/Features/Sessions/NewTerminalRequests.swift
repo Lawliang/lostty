@@ -122,6 +122,7 @@ final class NewTerminalRequests {
             return .failed("Couldn't open a window on your Mac.")
         }
         if let agent = request.agent, start != nil { AgentSplash.shared.show(pane, agent: agent.name) }
+        if let agent = request.agent { PaneAgentModels.shared.saw(pane, agent) }
         if let title = request.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
             if joined != nil {
                 OrcaRowTitles.shared.set(title, for: pane, open: Set(LastSessionStore.openPanes().map(\.uuidString)))

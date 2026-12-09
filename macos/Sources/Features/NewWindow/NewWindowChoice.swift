@@ -57,12 +57,16 @@ enum NewWindowChoice {
                 let start = ["LOSTTY_START": line, "LOSTTY_START_PROGRAM": agent.command]
                 guard let surface = restart(controller, in: folder, config: config, environment: start) else { return }
                 AgentSplash.shared.show(surface.id, agent: agent.name)
+                // Its card has an agent's header and bar from the start, not
+                // from its first hook: Gemini's waits for the first prompt.
+                PaneAgentModels.shared.saw(surface.id, agent)
                 return
             }
             let surface = folder.flatMap { restart(controller, in: $0, config: config) } ?? controller.focusedSurface
             guard let surface else { return }
             if folder == nil { Ghostty.moveFocus(to: surface) }
             if let line { SessionRestore.type(line, into: surface.id) }
+            if let agent { PaneAgentModels.shared.saw(surface.id, agent) }
         }
     }
 
