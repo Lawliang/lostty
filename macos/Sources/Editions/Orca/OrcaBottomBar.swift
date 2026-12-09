@@ -16,6 +16,7 @@ struct OrcaBottomBar: View {
     @ObservedObject private var sharpens = PaneSharpens.shared
     @ObservedObject private var switches = ClaudeModelQueue.shared
     @ObservedObject private var agentModels = PaneAgentModels.shared
+    @ObservedObject private var agentUsage = OrcaAgentUsage.shared
     @StateObject private var edit = OrcaBarEdit()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var width: CGFloat = 0
@@ -318,19 +319,41 @@ struct OrcaBottomBar: View {
         limit.map { max(0, 100 - $0.percent(at: usage.now())) }
     }
 
+    /// The agent whose plan the ring shows: the one running in the pane.
+    private var usageAgent: TerminalAgent? {
+        guard let pane else { return nil }
+        if hasSession { return .claude }
+        return agentModels.agents[pane] ?? agentModels.models[pane]?.agent
+    }
+
+    /// Each agent's own limits: Claude's from its status line, Codex's and
+    /// Gemini's from their own reports (OrcaAgentUsage).
+    private var limits: (five: ClaudeUsageReport.Limit?, week: ClaudeUsageReport.Limit?) {
+        guard let agent = usageAgent else { return (nil, nil) }
+        if agent == .claude { return (usage.fiveHour, usage.sevenDay) }
+        let reading = agentUsage.reading(for: agent, model: pane.flatMap { agentModels.models[$0]?.id })
+        return (reading?.fiveHour, reading?.sevenDay)
+    }
+
     private var usageRing: some View {
-        let five = left(usage.fiveHour), week = left(usage.sevenDay)
+        let limits = limits
+        let five = left(limits.five), week = left(limits.week)
+        let who = usageAgent?.name
         return OrcaUsageRing(five: five, week: week)
             .frame(width: 30, height: 30)
             // Each half says its own limit.
             .overlay {
                 VStack(spacing: 0) {
-                    half("5-hour", five, above: true)
-                    half("Weekly", week, above: false)
+                    half(who.map { "\($0) 5-hour" } ?? "5-hour", five, above: true)
+                    half(who.map { "\($0) weekly" } ?? "Weekly", week, above: false)
                 }
             }
+            // Gemini's limits are asked for while its bar shows.
+            .task(id: usageAgent == .agy) {
+                if usageAgent == .agy { await OrcaAgentUsage.shared.watchGemini() }
+            }
             .accessibilityElement()
-            .accessibilityLabel("Usage: \(Self.tip("5-hour", five)), \(Self.tip("Weekly", week))")
+            .accessibilityLabel("\(who ?? "") usage: \(Self.tip("5-hour", five)), \(Self.tip("Weekly", week))")
     }
 
     private static func tip(_ title: String, _ left: Double?) -> String {

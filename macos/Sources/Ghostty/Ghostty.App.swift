@@ -1787,6 +1787,7 @@ extension Ghostty {
                 SkinsRuntime.shared.userVarChanged(surfaceView, name: name, value: value)
                 ClaudeRuntime.shared.userVarChanged(surfaceView.id, name: name, value: value)
                 ClaudeUsageRuntime.shared.userVarChanged(surfaceView.id, name: name, value: value)
+                OrcaAgentUsage.shared.userVarChanged(name: name, value: value)
                 CanvasController.userVarChanged(surfaceView.id, name: name, value: value)
                 CanvasCloseCheck.shared.userVarChanged(surfaceView, name: name, value: value)
             }
