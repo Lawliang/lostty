@@ -10,7 +10,7 @@ const zone = @import("claude/zone.zig");
 const peers = @import("peers.zig");
 const wire = @import("guard/wire.zig");
 const orca = @import("editions/orca/state.zig");
-const close_check = @import("close_check.zig");
+const outbox = @import("claude/outbox.zig");
 
 pub const Options = struct {
     pub fn deinit(self: Options) void {
@@ -58,6 +58,9 @@ pub fn run(gpa: Allocator) !u8 {
     var state = protocol.stateFromArgs(args.items) orelse return 0;
     const pane = std.posix.getenv(protocol.surface_env) orelse return 0;
     if (orca.isForeignRun(std.posix.getenv)) return 0;
+    // What the agent's commands queued from a sandbox goes first: it came
+    // before this hook.
+    if (outbox.take(alloc, pane)) |queued| _ = say(alloc, queued);
     const kind = protocol.kindFromArgs(args.items);
     const raw = rawInput(alloc);
     const input = agent_out.normalize(alloc, kind, raw) catch return 0;
@@ -67,8 +70,6 @@ pub fn run(gpa: Allocator) !u8 {
     // A subagent or background task finishing is said first, then whatever
     // its stop or prompt means.
     var stopped: ?[]u8 = null;
-    // A close-check answer, said after the state.
-    var closing: ?[]u8 = null;
     switch (state) {
         // A prompt: give Claude what's queued for it, then say busy. A
         // zone's note comes with the zone's other agents as they are now,
@@ -154,12 +155,7 @@ pub fn run(gpa: Allocator) !u8 {
                 detail.action = orca.action(alloc, input);
                 break :tool;
             } else unmark(marker);
-            // Gemini's sandbox keeps `lostty +close-check` from reaching
-            // the pane, so its tool hook answers before the command runs.
-            if (kind == .agy) if (closeCheckAnswer(input)) |answer| {
-                closing = protocol.encodeUserVar(alloc, close_check.user_var_name, answer, tmux) catch null;
-            };
-            detail.action = protocol.action(alloc, input) orelse return say(alloc, closing);
+            detail.action = protocol.action(alloc, input) orelse return 0;
             // Only Claude has SendMessage, and an agy tool hook that
             // prints anything but a decision fails the call.
             if (kind == .claude) holdMessage(alloc, pane, input, &detail);
@@ -190,19 +186,10 @@ pub fn run(gpa: Allocator) !u8 {
     if (state == .exit) unmark(marker);
 
     const seq = protocol.encodeSequence(alloc, state, detail, tmux) catch return say(alloc, stopped);
-    const both = std.mem.concat(alloc, u8, &.{ stopped orelse "", seq, closing orelse "" }) catch seq;
+    const both = if (stopped) |first| std.mem.concat(alloc, u8, &.{ first, seq }) catch seq else seq;
     _ = say(alloc, both);
     record(alloc, state, detail.wait, detail.from.?);
     return 0;
-}
-
-/// The answer a shell tool call's command gives Lostty's close check.
-fn closeCheckAnswer(input: std.json.Value) ?[]const u8 {
-    if (input != .object) return null;
-    const tool = input.object.get("tool_input") orelse return null;
-    if (tool != .object) return null;
-    const command = tool.object.get("command") orelse return null;
-    return if (command == .string) close_check.answerIn(command.string) else null;
 }
 
 fn waitMarker(alloc: Allocator, pane: []const u8) ?[]const u8 {
@@ -243,6 +230,25 @@ fn say(alloc: Allocator, seq: ?[]const u8) u8 {
     defer tty.close();
     writeWhole(tty, bytes) catch {};
     return 0;
+}
+
+/// Sends `seq`, a command's message for Lostty, to the pane's terminal. A
+/// command in a sandbox (Gemini runs its commands in one) can't reach it,
+/// so it queues `seq` in the pane's outbox, and the agent's next hook,
+/// outside the sandbox, sends it. False when neither works.
+pub fn send(alloc: Allocator, seq: []const u8) bool {
+    if (!outbox.sandboxed()) if (openTerminal(alloc)) |tty| {
+        defer tty.close();
+        if (writeWhole(tty, seq)) |_| return true else |_| {}
+    };
+    const pane = std.posix.getenv(protocol.surface_env) orelse return false;
+    return outbox.put(alloc, pane, seq);
+}
+
+/// Whether this command's message waits for the agent's next hook instead
+/// of reaching Lostty now (see `send`).
+pub fn queues() bool {
+    return outbox.sandboxed();
 }
 
 /// Writes `bytes` to a pane's terminal in one piece. Hooks run side by
@@ -550,6 +556,7 @@ test "claude state: the kernel names the parent and terminal ps names" {
 
 test {
     _ = @import("claude/agent_out.zig");
+    _ = @import("claude/outbox.zig");
     _ = @import("claude/protocol.zig");
     _ = @import("editions/orca/state.zig");
     _ = @import("claude/sleep.zig");

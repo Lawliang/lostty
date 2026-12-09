@@ -50,9 +50,7 @@ pub fn run(gpa: Allocator) !u8 {
         .clear => null,
     };
     const seq = signal(alloc, shown, claude_state.inTmux()) catch return 0;
-    const tty = claude_state.openTerminal(alloc) orelse return 0;
-    defer tty.close();
-    claude_state.writeWhole(tty, seq) catch {};
+    _ = claude_state.send(alloc, seq);
     return 0;
 }
 

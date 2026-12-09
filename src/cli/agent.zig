@@ -58,13 +58,11 @@ pub fn run(gpa: Allocator) !u8 {
         return 1;
     }
     const seq = try protocol.encodeUserVar(alloc, user_var_name, try ticket.json(alloc, request.slice()), claude_state.inTmux());
-    const tty = claude_state.openTerminal(alloc) orelse {
+    if (!claude_state.send(alloc, seq)) {
         try err.writeAll("agent: can't reach this pane's terminal\n");
         return 1;
-    };
-    defer tty.close();
-    try claude_state.writeWhole(tty, seq);
-    try out.writeAll("sent\n");
+    }
+    try out.writeAll(if (claude_state.queues()) "queued: Lostty gets it after this command\n" else "sent\n");
     return 0;
 }
 

@@ -43,14 +43,11 @@ pub fn run(gpa: Allocator) !u8 {
         try stderr.writeAll("visual: no such file\n");
         return 2;
     };
-    const tty = if (std.posix.getenv(protocol.surface_env) != null) claude_state.openTerminal(alloc) else null;
-    const file = tty orelse {
+    const seq = try protocol.encodeUserVar(alloc, user_var_name, absolute, claude_state.inTmux());
+    if (std.posix.getenv(protocol.surface_env) == null or !claude_state.send(alloc, seq)) {
         try stderr.writeAll("Not in a Lostty terminal\n");
         return 1;
-    };
-    defer file.close();
-    const tmux = claude_state.inTmux();
-    try claude_state.writeWhole(file, try protocol.encodeUserVar(alloc, user_var_name, absolute, tmux));
+    }
     var out_buf: [1024]u8 = undefined;
     var out = std.fs.File.stdout().writer(&out_buf);
     try out.interface.print("opened {s} in a card beside this terminal\n", .{absolute});

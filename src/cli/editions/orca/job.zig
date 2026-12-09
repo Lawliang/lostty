@@ -37,15 +37,12 @@ pub fn run(gpa: Allocator) !u8 {
         try stderr.writeAll(usage);
         return 2;
     };
-    const tty = if (std.posix.getenv(protocol.surface_env) != null) claude_state.openTerminal(alloc) else null;
-    const file = tty orelse {
+    const value = try ticket.json(alloc, &.{ "job", word });
+    const seq = try protocol.encodeUserVar(alloc, ticket.user_var_name, value, claude_state.inTmux());
+    if (std.posix.getenv(protocol.surface_env) == null or !claude_state.send(alloc, seq)) {
         try stderr.writeAll("Not in a Lostty terminal\n");
         return 1;
-    };
-    defer file.close();
-    const tmux = std.posix.getenv("TMUX") != null;
-    const value = try ticket.json(alloc, &.{ "job", word });
-    try claude_state.writeWhole(file, try protocol.encodeUserVar(alloc, ticket.user_var_name, value, tmux));
+    }
     var out_buf: [256]u8 = undefined;
     var out = std.fs.File.stdout().writer(&out_buf);
     try out.interface.writeAll("sent. Your terminal's row shows it.\n");
