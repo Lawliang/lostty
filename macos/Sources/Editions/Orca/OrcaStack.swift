@@ -76,7 +76,7 @@ enum OrcaStack {
 
     /// The card shows Tab Mode: chosen, or Thread Mode doesn't fit.
     static func isTabbed(_ card: CardController) -> Bool {
-        OrcaStackModes.shared.isTabbed(card.id) || !fitsThread(card)
+        OrcaStackModes.shared.isTabbed(card) || !fitsThread(card)
     }
 
     /// The header's height in Tab Mode (`tabbed`) or Thread Mode, settled.
@@ -100,7 +100,7 @@ enum OrcaStack {
         let rows = rows(of: card)
         guard let first = rows.first else {
             guard zoomedHere.remove(card.id) != nil else { return }
-            OrcaStackModes.shared.set(card.id, tabbed: false)
+            OrcaStackModes.shared.forget(card)
             if card.surfaceTree.zoomed != nil { card.surfaceTree = SplitTree(root: card.surfaceTree.root, zoomed: nil) }
             return
         }
@@ -213,13 +213,14 @@ final class OrcaRowTitles: ObservableObject {
 
 /// Orca: which stack cards show their terminals as one row of tabs (Tab
 /// Mode) instead of stacked rows (Thread Mode, the default). Kept in
-/// `modes.json` across restarts.
+/// `modes.json` across restarts, by the royal's pane, since a card's id
+/// is new each launch.
 @MainActor
 final class OrcaStackModes: ObservableObject {
     static let shared = OrcaStackModes(url: OrcaData.folder.appendingPathComponent("modes.json"))
 
     private let url: URL
-    @Published private(set) var tabbed: Set<UUID> {
+    @Published private(set) var tabbed: Set<String> {
         didSet {
             guard tabbed != oldValue else { return }
             try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -229,22 +230,31 @@ final class OrcaStackModes: ObservableObject {
 
     init(url: URL) {
         self.url = url
-        tabbed = (try? JSONDecoder().decode(Set<UUID>.self, from: Data(contentsOf: url))) ?? []
+        tabbed = (try? JSONDecoder().decode(Set<String>.self, from: Data(contentsOf: url))) ?? []
     }
 
     /// A card's header height while its change of mode slides
     /// (OrcaStackRows), in place of the settled one.
     var sliding: [UUID: CGFloat] = [:]
 
-    func isTabbed(_ card: UUID) -> Bool { tabbed.contains(card) }
-
-    func toggle(_ card: UUID) {
-        set(card, tabbed: !isTabbed(card))
+    /// A stack's key: its royal's pane.
+    static func key(of card: CardController) -> String? {
+        OrcaStack.rows(of: card).first?.id.uuidString
     }
 
-    func set(_ card: UUID, tabbed on: Bool) {
-        guard on != isTabbed(card) else { return }
-        if on { tabbed.insert(card) } else { tabbed.remove(card) }
+    func isTabbed(_ card: CardController) -> Bool {
+        Self.key(of: card).map(tabbed.contains) ?? false
+    }
+
+    func toggle(_ card: CardController) {
+        guard let key = Self.key(of: card) else { return }
+        if tabbed.remove(key) == nil { tabbed.insert(key) }
+    }
+
+    /// The card stopped being a stack: it starts in Thread Mode next time.
+    func forget(_ card: CardController) {
+        let next = tabbed.subtracting(card.surfaceTree.map(\.id.uuidString))
+        if next != tabbed { tabbed = next }
     }
 }
 
@@ -324,7 +334,9 @@ final class OrcaStackRows: NSView {
         edge.backgroundColor = NSColor.white.withAlphaComponent(0.06).cgColor
         layer?.addSublayer(edge)
         // The header is taller in Thread Mode: the card lays out again.
-        modes = OrcaStackModes.shared.$tabbed.map { [id = card.id] in $0.contains(id) }.removeDuplicates().dropFirst()
+        modes = OrcaStackModes.shared.$tabbed
+            .map { [weak card] keys in card.flatMap(OrcaStackModes.key(of:)).map(keys.contains) ?? false }
+            .removeDuplicates().dropFirst()
             .sink { [weak self] tabbed in
                 guard let self else { return }
                 // Held at the old mode's height until the slide starts, so
@@ -419,7 +431,7 @@ final class OrcaStackRows: NSView {
     /// keeps the terminal shown; anywhere else on a row shows its terminal.
     func click(at point: CGPoint) {
         if onChevron(point) {
-            OrcaStackModes.shared.toggle(card.id)
+            OrcaStackModes.shared.toggle(card)
         } else if let id = pane(at: point), let pane = OrcaStack.rows(of: card).first(where: { $0.id == id }) {
             OrcaStack.show(pane, in: card)
             DispatchQueue.main.async { [weak self] in self?.revealShown() }
