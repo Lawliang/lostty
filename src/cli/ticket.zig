@@ -99,7 +99,7 @@ pub fn run(gpa: Allocator) !u8 {
         return 0;
     }
     if (std.mem.eql(u8, args[0], "show")) return orca.runShow(alloc, pane, args[1], out, err);
-    const seq = try protocol.encodeUserVar(alloc, user_var_name, try json(alloc, try orca.withAfter(alloc, args, split.after)), std.posix.getenv("TMUX") != null);
+    const seq = try protocol.encodeUserVar(alloc, user_var_name, try json(alloc, try orca.withAfter(alloc, args, split.after)), claude_state.inTmux());
     const tty = claude_state.openTerminal(alloc) orelse {
         try err.writeAll("ticket: can't reach this pane's terminal\n");
         return 1;

@@ -49,7 +49,7 @@ pub fn run(gpa: Allocator) !u8 {
         return 1;
     };
     defer file.close();
-    const tmux = std.posix.getenv("TMUX") != null;
+    const tmux = claude_state.inTmux();
     try claude_state.writeWhole(file, try protocol.encodeUserVar(alloc, user_var_name, absolute, tmux));
     var out_buf: [1024]u8 = undefined;
     var out = std.fs.File.stdout().writer(&out_buf);

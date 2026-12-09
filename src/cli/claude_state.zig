@@ -61,7 +61,7 @@ pub fn run(gpa: Allocator) !u8 {
     const raw = rawInput(alloc);
     const input = agent_out.normalize(alloc, kind, raw) catch return 0;
     var detail: protocol.Detail = .{ .from = orca.agentFrom(args.items, input), .kind = kind };
-    const tmux = std.posix.getenv("TMUX") != null;
+    const tmux = inTmux();
     const marker = waitMarker(alloc, pane);
     // A subagent or background task finishing is said first, then whatever
     // its stop or prompt means.
@@ -436,15 +436,24 @@ fn rawInput(alloc: Allocator) std.json.Value {
     return protocol.parseInput(alloc, text);
 }
 
-/// `/dev/tty` when we have a controlling terminal; otherwise (Claude Code
-/// runs hooks without one) the terminal of the nearest ancestor that has
-/// one, which is `claude` in the pane, or the tmux pane it runs in.
+/// The pane's terminal: the outermost one this process's ancestors share
+/// (see `protocol.findTty`), else `/dev/tty`. `/dev/tty` comes last because
+/// Gemini gives each command a terminal of its own, and what's written
+/// there never reaches Lostty.
 pub fn openTerminal(alloc: Allocator) ?std.fs.File {
-    if (std.fs.openFileAbsolute("/dev/tty", .{ .mode = .write_only })) |f| return f else |_| {}
     const Lookup = if (builtin.os.tag.isDarwin()) Kernel else Ps;
-    const name = protocol.findTty(Lookup{ .alloc = alloc }, std.c.getppid(), 8) orelse return null;
-    const path = std.fmt.allocPrint(alloc, "/dev/{s}", .{name}) catch return null;
-    return std.fs.openFileAbsolute(path, .{ .mode = .write_only }) catch null;
+    if (protocol.findTty(Lookup{ .alloc = alloc }, std.c.getppid(), 8)) |name| {
+        const path = std.fmt.allocPrint(alloc, "/dev/{s}", .{name}) catch return null;
+        if (std.fs.openFileAbsolute(path, .{ .mode = .write_only })) |f| return f else |_| {}
+    }
+    return std.fs.openFileAbsolute("/dev/tty", .{ .mode = .write_only }) catch null;
+}
+
+/// Whether the pane runs in tmux, so what's written needs tmux's
+/// passthrough. Gemini drops TMUX from its commands; Lostty's tmux panes
+/// also carry LOSTTY_TMUX.
+pub fn inTmux() bool {
+    return std.posix.getenv("TMUX") != null or std.posix.getenv("LOSTTY_TMUX") != null;
 }
 
 /// What `ps -o ppid=,tty=` prints for a pid, read from the kernel the way

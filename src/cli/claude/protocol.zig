@@ -457,19 +457,24 @@ pub fn isTtyName(s: []const u8) bool {
     return slashes <= 1;
 }
 
-/// Claude Code runs hooks without a controlling terminal, so `/dev/tty`
-/// fails there. Walk up from `start` (at most `max_hops` processes) to the
-/// first one attached to a terminal: that is `claude` in the pane.
+/// Claude Code runs hooks without a controlling terminal, and Gemini runs
+/// commands in a terminal of its own that nobody sees. Walk up from `start`
+/// (at most `max_hops` processes) to the first one attached to a terminal,
+/// then on while its parents share one: the last is the pane's own, where
+/// the agent and its shell run.
 /// `ctx.lookup(pid) ?ProcInfo` supplies process info.
 pub fn findTty(ctx: anytype, start: i32, max_hops: usize) ?[]const u8 {
+    var found: ?[]const u8 = null;
     var pid = start;
     var hops: usize = 0;
     while (hops < max_hops and pid > 1) : (hops += 1) {
-        const info = ctx.lookup(pid) orelse return null;
-        if (info.tty) |tty| return tty;
+        const info = ctx.lookup(pid) orelse break;
+        if (info.tty) |tty| {
+            found = tty;
+        } else if (found != null) break;
         pid = info.ppid;
     }
-    return null;
+    return found;
 }
 
 /// OSC 1337 SetUserVar carrying `{"v":1,"state":"<state>"}`, plus
@@ -538,13 +543,18 @@ test "claude protocol: parsePs" {
     try t.expect(parsePs("5 ../../etc/passwd").?.tty == null);
 }
 
-test "claude protocol: findTty walks up to the first process with a terminal" {
+test "claude protocol: findTty walks up to the pane's terminal" {
     const Table = struct {
         pub fn lookup(_: @This(), pid: i32) ?ProcInfo {
             return switch (pid) {
                 300 => .{ .ppid = 200, .tty = null }, // +claude-state's sh
                 200 => .{ .ppid = 100, .tty = null }, // hook runner
                 100 => .{ .ppid = 1, .tty = "ttys001" }, // claude
+                // Gemini's command runs in Gemini's own terminal.
+                40 => .{ .ppid = 30, .tty = "ttys009" }, // lostty
+                30 => .{ .ppid = 20, .tty = "ttys001" }, // antigravity
+                20 => .{ .ppid = 10, .tty = "ttys001" }, // the pane's shell
+                10 => .{ .ppid = 1, .tty = null }, // tmux server
                 else => null,
             };
         }
@@ -553,6 +563,7 @@ test "claude protocol: findTty walks up to the first process with a terminal" {
     try t.expectEqualStrings("ttys001", findTty(Table{}, 300, 8).?);
     try t.expect(findTty(Table{}, 300, 2) == null);
     try t.expect(findTty(Table{}, 999, 8) == null);
+    try t.expectEqualStrings("ttys001", findTty(Table{}, 40, 8).?);
 }
 
 test "claude protocol: parseState" {
