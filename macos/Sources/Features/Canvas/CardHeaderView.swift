@@ -322,9 +322,9 @@ struct CardHeaderContent: View {
     var body: some View {
         HStack(spacing: 6) {
             if style.isMockup {
-                mockupTitle
+                mockupTitle.orcaSmokeText()
             } else {
-                title(size: 13, color: .primary.opacity(0.8))
+                title(size: 13, color: .primary.opacity(0.8)).orcaSmokeText()
             }
             Spacer(minLength: 8)
             RaceDiffChip(card: card)
@@ -341,9 +341,9 @@ struct CardHeaderContent: View {
         .padding(.leading, Self.titleInset)
         .padding(.trailing, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // Its agent is working: smoke drifts behind the left of the title bar,
-        // as on a stack's rows.
-        .background(alignment: .leading) { OrcaSmoke(working: working) }
+        // Its agent is working: smoke drifts across the title bar, as on a
+        // stack's rows.
+        .orcaSmoke(working: working)
         .onReceive(ClaudeRuntime.shared.$phases) { phases in
             let now: Bool = if let pane = sidebar.focusedSurfaceID, case .racing = phases[pane] { true } else { false }
             if working != now { working = now }

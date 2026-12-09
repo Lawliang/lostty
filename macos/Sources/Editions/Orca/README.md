@@ -92,8 +92,11 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   (Tab Mode), and again to unfold them (Thread Mode). Tabs that don't fit
   scroll sideways. A helper opened with `--branch` (its own worktree)
   still gets its own card.
-- **Smoke on a working tab.** While a terminal's Claude works, faint
-  wisps of ASCII smoke drift in from the left of its row or title bar.
+- **Smoke on a working tab.** While a terminal's Claude works, wisps of
+  ASCII smoke drift across its row or title bar. Under the words they stay
+  in a low band, so the words stay readable; past the words they rise to
+  full height, then fade out a little further on. A thin line along the
+  bottom glows with them.
   When the work ends, no new wisps start and the last ones drift out. It
   replaces the light that traced the card's edge, which is switched off
   in code (`TraceStyle.deprecated`).

@@ -556,6 +556,7 @@ struct OrcaStackRowsContent: View {
                         .frame(height: 18)
                 }
             }
+            .orcaSmokeText()
             // Every tab keeps the chevron's room, so none shifts; only the
             // shown one has it.
             if !lone, shown || tabbed { chevron(visible: shown && hovered, tabbed: tabbed) }
@@ -565,8 +566,8 @@ struct OrcaStackRowsContent: View {
         .padding(.leading, 12 + (royal || tabbed ? 0 : 26))
         .padding(.trailing, tabbed ? 12 : 8)
         .frame(maxWidth: tabbed ? nil : .infinity, maxHeight: .infinity, alignment: .leading)
-        // Its agent is working: smoke drifts behind the row's left.
-        .background(alignment: .leading) { OrcaSmoke(working: working(pane)) }
+        // Its agent is working: smoke drifts across the row, low under its words.
+        .orcaSmoke(working: working(pane))
         // The shown row has a white wash; another under the pointer takes
         // the bottom bar's fainter one.
         .background(shown ? OrcaLook.active : hovered ? OrcaLook.wash : .clear)
