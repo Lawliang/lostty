@@ -10,6 +10,7 @@ const zone = @import("claude/zone.zig");
 const peers = @import("peers.zig");
 const wire = @import("guard/wire.zig");
 const orca = @import("editions/orca/state.zig");
+const close_check = @import("close_check.zig");
 
 pub const Options = struct {
     pub fn deinit(self: Options) void {
@@ -66,6 +67,8 @@ pub fn run(gpa: Allocator) !u8 {
     // A subagent or background task finishing is said first, then whatever
     // its stop or prompt means.
     var stopped: ?[]u8 = null;
+    // A close-check answer, said after the state.
+    var closing: ?[]u8 = null;
     switch (state) {
         // A prompt: give Claude what's queued for it, then say busy. A
         // zone's note comes with the zone's other agents as they are now,
@@ -151,7 +154,12 @@ pub fn run(gpa: Allocator) !u8 {
                 detail.action = orca.action(alloc, input);
                 break :tool;
             } else unmark(marker);
-            detail.action = protocol.action(alloc, input) orelse return 0;
+            // Gemini's sandbox keeps `lostty +close-check` from reaching
+            // the pane, so its tool hook answers before the command runs.
+            if (kind == .agy) if (closeCheckAnswer(input)) |answer| {
+                closing = protocol.encodeUserVar(alloc, close_check.user_var_name, answer, tmux) catch null;
+            };
+            detail.action = protocol.action(alloc, input) orelse return say(alloc, closing);
             // Only Claude has SendMessage, and an agy tool hook that
             // prints anything but a decision fails the call.
             if (kind == .claude) holdMessage(alloc, pane, input, &detail);
@@ -182,10 +190,19 @@ pub fn run(gpa: Allocator) !u8 {
     if (state == .exit) unmark(marker);
 
     const seq = protocol.encodeSequence(alloc, state, detail, tmux) catch return say(alloc, stopped);
-    const both = if (stopped) |first| std.mem.concat(alloc, u8, &.{ first, seq }) catch seq else seq;
+    const both = std.mem.concat(alloc, u8, &.{ stopped orelse "", seq, closing orelse "" }) catch seq;
     _ = say(alloc, both);
     record(alloc, state, detail.wait, detail.from.?);
     return 0;
+}
+
+/// The answer a shell tool call's command gives Lostty's close check.
+fn closeCheckAnswer(input: std.json.Value) ?[]const u8 {
+    if (input != .object) return null;
+    const tool = input.object.get("tool_input") orelse return null;
+    if (tool != .object) return null;
+    const command = tool.object.get("command") orelse return null;
+    return if (command == .string) close_check.answerIn(command.string) else null;
 }
 
 fn waitMarker(alloc: Allocator, pane: []const u8) ?[]const u8 {
