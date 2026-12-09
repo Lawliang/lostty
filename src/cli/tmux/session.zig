@@ -28,6 +28,8 @@ pub const Env = struct {
     shell_features: ?[]const u8 = null, // GHOSTTY_SHELL_FEATURES
     zdotdir: ?[]const u8 = null, // ZDOTDIR
     path: ?[]const u8 = null, // PATH
+    start: ?[]const u8 = null, // LOSTTY_START
+    start_program: ?[]const u8 = null, // LOSTTY_START_PROGRAM
 
     pub fn fromProcess() Env {
         const get = std.posix.getenv;
@@ -43,6 +45,8 @@ pub const Env = struct {
             .shell_features = get("GHOSTTY_SHELL_FEATURES"),
             .zdotdir = get("ZDOTDIR"),
             .path = get("PATH"),
+            .start = get("LOSTTY_START"),
+            .start_program = get("LOSTTY_START_PROGRAM"),
         };
     }
 
@@ -139,6 +143,9 @@ pub fn newSessionArgv(alloc: Allocator, s: NewSession) ![]const []const u8 {
     // Claude Code loads Lostty's mods (the prompt sharpener) from these.
     if (s.env.plugin_dirs) |v| try appendEnv(alloc, &argv, "CLAUDE_CODE_PLUGIN_DIRS", v);
     if (s.env.shell_features) |v| try appendEnv(alloc, &argv, "GHOSTTY_SHELL_FEATURES", v);
+    // Orca: the agent the new shell starts first (lostty-tmux.zsh).
+    if (s.env.start) |v| try appendEnv(alloc, &argv, "LOSTTY_START", v);
+    if (s.env.start_program) |v| try appendEnv(alloc, &argv, "LOSTTY_START_PROGRAM", v);
     const shell = s.env.shellPath();
     if (isZsh(shell)) {
         try appendEnv(alloc, &argv, "ZDOTDIR", try integrationPath(alloc, s.resources_dir, "zsh"));
@@ -365,6 +372,25 @@ test "lostty tmux session: newSessionArgv leaves other shells and ZDOTDIR alone"
     for (zsh) |arg| try t.expect(!std.mem.startsWith(u8, arg, "LOSTTY_ZDOTDIR="));
     try t.expect(hasPair(zsh, "-e", "ZDOTDIR=/R/shell-integration/lostty-tmux/zsh"));
     try t.expectEqualStrings("/bin/zsh", zsh[zsh.len - 2]);
+}
+
+test "lostty tmux session: newSessionArgv hands the shell the agent it starts" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const t = std.testing;
+    const argv = try newSessionArgv(a, .{
+        .tmux = "tmux",
+        .env = .{ .start = "./.lostty/setup && claude", .start_program = "claude" },
+        .surface = test_surface,
+        .resources_dir = "/R",
+        .cwd = "/",
+        .pid = 1,
+    });
+    try t.expect(hasPair(argv, "-e", "LOSTTY_START=./.lostty/setup && claude"));
+    try t.expect(hasPair(argv, "-e", "LOSTTY_START_PROGRAM=claude"));
+    const plain = try newSessionArgv(a, .{ .tmux = "tmux", .env = .{}, .surface = test_surface, .resources_dir = "/R", .cwd = "/", .pid = 1 });
+    for (plain) |arg| try t.expect(!std.mem.startsWith(u8, arg, "LOSTTY_START"));
 }
 
 test "lostty tmux session: tagArgv" {

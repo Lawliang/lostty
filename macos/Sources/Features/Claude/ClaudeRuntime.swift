@@ -135,6 +135,7 @@ final class ClaudeRuntime: ObservableObject {
         if ClaudeMessage.isStart(value) {
             agentSeen(id, ClaudeMessage.agentKind(value))
             PaneSleep.shared.started(id)
+            AgentSplash.shared.started(id)
             return
         }
         if let entry = ClaudeMessage.sharpened(value) {

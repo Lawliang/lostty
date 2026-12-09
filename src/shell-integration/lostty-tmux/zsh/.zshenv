@@ -29,3 +29,8 @@ fi
     fi
     'builtin' 'unset' '_lostty_file'
 }
+
+# Orca: a new pane's agent starts here, ahead of the user's slower startup files.
+if [[ -o 'interactive' ]] && (( ${+functions[_lostty_start_early]} )); then
+    _lostty_start_early
+fi

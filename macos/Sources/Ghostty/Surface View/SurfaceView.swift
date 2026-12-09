@@ -247,6 +247,7 @@ extension Ghostty {
                 GoldDropOverlay(surfaceID: surfaceView.id)
                     .id(surfaceView.id)
                 OrcaQuietBadge(surfaceID: surfaceView.id)
+                AgentSplashOverlay(surfaceID: surfaceView.id, background: ghostty.config.backgroundColor)
                 SleepVeil(surfaceID: surfaceView.id, cellSize: surfaceView.cellSize)
                 if AgentCoordination.isOn { GuardBadgeOverlay(surfaceID: surfaceView.id) }
 
