@@ -25,13 +25,21 @@ extension CanvasController {
         }
     }
 
-    /// The agent a pane's running program is, by its process name.
+    /// The agent a pane's running program is, by its process name. Claude
+    /// Code names its process after its version, such as `2.1.340`.
     nonisolated static func agent(running command: String) -> TerminalAgent? {
         switch command.lowercased() {
         case "agy", "antigravity": .agy
         case "codex": .codex
+        case "claude": .claude
+        case let name where isVersion(name): .claude
         default: nil
         }
+    }
+
+    private nonisolated static func isVersion(_ name: String) -> Bool {
+        let parts = name.split(separator: ".", omittingEmptySubsequences: false)
+        return parts.count == 3 && parts.allSatisfy { !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } }
     }
 
     func readPaneFacts() {

@@ -129,6 +129,9 @@ struct RecapTitlesTests {
             == [.init(surface: pane, command: "antigravity", folder: "/repo/.claude/worktrees/wt-37")])
         #expect(CanvasController.agent(running: "antigravity") == .agy)
         #expect(CanvasController.agent(running: "codex") == .codex)
+        #expect(CanvasController.agent(running: "2.1.340") == .claude)
+        #expect(CanvasController.agent(running: "claude") == .claude)
+        #expect(CanvasController.agent(running: "python3.11") == nil)
         #expect(CanvasController.agent(running: "zsh") == nil)
     }
 
