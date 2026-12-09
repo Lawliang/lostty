@@ -80,6 +80,7 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   terminal shows the Lostty wordmark with a band of light running through
   it. The splash lifts when the agent says it started, when you press a
   key, or after 5 seconds. Your shell starts as usual once the agent quits.
+  Agents that open agents (`lostty +open-terminal`) start the same way.
   The first terminal after an install starts the agent at the prompt, as
   before, while Lostty learns your PATH.
 - **Agents can open agents.** An agent can open another agent's card beside
