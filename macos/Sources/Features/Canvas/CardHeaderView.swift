@@ -343,7 +343,9 @@ struct CardHeaderContent: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Its agent is working: smoke drifts across the title bar, as on a
         // stack's rows.
-        .orcaSmoke(working: working)
+        .orcaSmoke(working: working, tint: card.canvas.flatMap { canvas in
+            canvas.model.card(card.id).flatMap { canvas.zoneTint(of: $0.frame) }
+        })
         .onReceive(ClaudeRuntime.shared.$phases) { phases in
             let now: Bool = if let pane = sidebar.focusedSurfaceID, case .racing = phases[pane] { true } else { false }
             if working != now { working = now }

@@ -16,11 +16,13 @@ extension View {
     }
 
     /// Smoke across the whole row while its agent works, low under the
-    /// words marked with `orcaSmokeText`.
-    func orcaSmoke(working: Bool) -> some View {
+    /// words marked with `orcaSmokeText`, in its zone's color (`tint`; nil
+    /// outside every zone).
+    func orcaSmoke(working: Bool, tint: NSColor?) -> some View {
         backgroundPreferenceValue(OrcaSmokeText.self) { text in
             GeometryReader { geometry in
-                OrcaSmoke(working: working, size: geometry.size, textRight: text.map { geometry[$0].maxX })
+                OrcaSmoke(working: working, size: geometry.size, textRight: text.map { geometry[$0].maxX },
+                          ink: tint.map(Color.init(nsColor:)) ?? OrcaSmokeSim.ink)
             }
         }
     }
@@ -30,12 +32,13 @@ extension View {
 /// wisps of ASCII drift in from the left across the whole row. Under the
 /// words they stay in a band along the bottom; past the words they open to
 /// full height, then fade out on the same slant a little further on. A
-/// hairline along the bottom follows them. When the work ends no new wisp
+/// hairline along the bottom follows them, all in the zone's color. When the work ends no new wisp
 /// starts, and the ones in the air drift out.
 struct OrcaSmoke: View {
     let working: Bool
     let size: CGSize
     let textRight: CGFloat?
+    let ink: Color
     @State private var sim = OrcaSmokeSim()
     /// Drawing: while working, and until the last wisp is gone.
     @State private var live = false
@@ -46,12 +49,12 @@ struct OrcaSmoke: View {
         Group {
             if reduceMotion {
                 // No motion: one still frame while it works.
-                if working { Canvas { context, _ in sim.draw(&context, shape) } }
+                if working { Canvas { context, _ in sim.draw(&context, shape, ink: ink) } }
             } else if live {
                 TimelineView(.animation(minimumInterval: 1.0 / 15)) { timeline in
                     Canvas { context, _ in
                         sim.step(to: timeline.date, emitting: working, shape)
-                        sim.draw(&context, shape)
+                        sim.draw(&context, shape, ink: ink)
                     }
                 }
             }
@@ -117,6 +120,9 @@ final class OrcaSmokeSim {
         var centerY = 0.0
     }
 
+    /// Outside every zone: the title's off-white.
+    static let ink = Color(red: 232.0 / 255, green: 226.0 / 255, blue: 242.0 / 255)
+
     private static let ramp = Array(" ·.:;-=+#").map(String.init)
     private static let columnStep = 6.0, rowStep = 6.5
     /// How far the smoke takes to open past the words, and to fade at its end.
@@ -163,9 +169,8 @@ final class OrcaSmokeSim {
         wisps.removeAll { $0.x >= shape.width + 45 || $0.age >= $0.life }
     }
 
-    func draw(_ context: inout GraphicsContext, _ shape: Shape) {
+    func draw(_ context: inout GraphicsContext, _ shape: Shape, ink: Color) {
         guard !wisps.isEmpty else { return }
-        let ink = Color(red: 232.0 / 255, green: 226.0 / 255, blue: 242.0 / 255)
         let glyphs = Self.ramp.map { context.resolve(Text($0).font(.system(size: 9, design: .monospaced)).foregroundStyle(ink)) }
         let width = shape.width, height = shape.height
         for x in stride(from: 3.0, to: width, by: Self.columnStep) {

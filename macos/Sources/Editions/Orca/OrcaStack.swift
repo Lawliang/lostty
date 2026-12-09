@@ -567,7 +567,7 @@ struct OrcaStackRowsContent: View {
         .padding(.trailing, tabbed ? 12 : 8)
         .frame(maxWidth: tabbed ? nil : .infinity, maxHeight: .infinity, alignment: .leading)
         // Its agent is working: smoke drifts across the row, low under its words.
-        .orcaSmoke(working: working(pane))
+        .orcaSmoke(working: working(pane), tint: zoneTint)
         // The shown row has a white wash; another under the pointer takes
         // the bottom bar's fainter one.
         .background(shown ? OrcaLook.active : hovered ? OrcaLook.wash : .clear)
@@ -612,6 +612,11 @@ struct OrcaStackRowsContent: View {
                 key: OrcaChevronFrame.self, value: visible ? geometry.frame(in: .named(Self.space)) : .null)
         })
         .accessibilityLabel(tabbed ? "Expand to Thread Mode" : "Collapse to Tab Mode")
+    }
+
+    /// The card's zone's color, for its smoke; read each second with the rows.
+    private var zoneTint: NSColor? {
+        canvas.flatMap { canvas in canvas.model.card(card.id).flatMap { canvas.zoneTint(of: $0.frame) } }
     }
 
     private func working(_ pane: Ghostty.SurfaceView) -> Bool {

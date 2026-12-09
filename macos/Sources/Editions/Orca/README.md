@@ -96,7 +96,7 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   ASCII smoke drift across its row or title bar. Under the words they stay
   in a low band, so the words stay readable; past the words they rise to
   full height, then fade out a little further on. A thin line along the
-  bottom glows with them.
+  bottom glows with them. The smoke takes the color of the card's zone.
   When the work ends, no new wisps start and the last ones drift out. It
   replaces the light that traced the card's edge, which is switched off
   in code (`TraceStyle.deprecated`).
