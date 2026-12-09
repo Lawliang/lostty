@@ -3,26 +3,10 @@ import Foundation
 import Testing
 @testable import Lostty
 
-struct VoiceAutoSendTests {
-    private let rule = String(repeating: "─", count: 40)
-    private let footer = "  ⏵⏵ bypass permissions on (shift+tab to cycle)        ⏺ REC · tap to send"
-
-    @Test func readsTheBarAndWordsWhileRecording() {
-        let screen = [" ▐▛███▛█   Claude Code", rule, "❯ ▃", rule, footer].joined(separator: "\n")
-        #expect(VoiceFrame.parse(screen) == VoiceFrame(words: "", level: 3))
-        let talking = [rule, "❯ fix the menu bar so", "  it opens ▅", rule, footer].joined(separator: "\n")
-        #expect(VoiceFrame.parse(talking) == VoiceFrame(words: "fix the menu bar so it opens", level: 5))
-    }
-
-    @Test func noFrameWhenNotRecording() {
-        let screen = [rule, "❯ Try \"refactor AppDelegate.swift\"", rule, "  ⏵⏵ bypass permissions on"]
-            .joined(separator: "\n")
-        #expect(VoiceFrame.parse(screen) == nil)
-    }
-
+struct VoiceWatchTests {
     @Test func noNewWordsCountsDownThenSends() {
         let start = Date()
-        var watch = VoiceWatch(since: start)
+        var watch = VoiceWatch()
         #expect(watch.update(VoiceFrame(words: ""), now: start) == .wait)
         #expect(watch.update(VoiceFrame(words: "Just"), now: start + 1) == .wait)
         #expect(watch.update(VoiceFrame(words: "Just testing"), now: start + 1.5) == .wait)
@@ -37,7 +21,7 @@ struct VoiceAutoSendTests {
 
     @Test func newWordsCallTheCountdownOff() {
         let start = Date()
-        var watch = VoiceWatch(since: start)
+        var watch = VoiceWatch()
         _ = watch.update(VoiceFrame(words: "fix it"), now: start)
         _ = watch.update(VoiceFrame(words: "fix it"), now: start + 1)
         #expect(watch.sendsAt != nil)
@@ -47,7 +31,7 @@ struct VoiceAutoSendTests {
 
     @Test func maybeSpeechNearTheEndPutsTheSendOff() {
         let start = Date()
-        var watch = VoiceWatch(since: start)
+        var watch = VoiceWatch()
         _ = watch.update(VoiceFrame(words: "fix it", level: 2), now: start)
         _ = watch.update(VoiceFrame(words: "fix it", level: 2), now: start + 1)
         #expect(watch.sendsAt == start + 4)
@@ -61,7 +45,7 @@ struct VoiceAutoSendTests {
 
     @Test func roomNoiseDoesntPutTheSendOff() {
         let start = Date()
-        var watch = VoiceWatch(since: start)
+        var watch = VoiceWatch()
         _ = watch.update(VoiceFrame(words: "fix it", level: 3), now: start)
         _ = watch.update(VoiceFrame(words: "fix it", level: 2), now: start + 1)
         #expect(watch.update(VoiceFrame(words: "fix it", level: 3), now: start + 3) == .wait)
@@ -70,7 +54,7 @@ struct VoiceAutoSendTests {
 
     @Test func aNoiseWithNoWordsStillSendsAfterListening() {
         let start = Date()
-        var watch = VoiceWatch(since: start)
+        var watch = VoiceWatch()
         _ = watch.update(VoiceFrame(words: "fix it", level: 1), now: start)
         _ = watch.update(VoiceFrame(words: "fix it", level: 1), now: start + 1)
         _ = watch.update(VoiceFrame(words: "fix it", level: 6), now: start + 3.5)
@@ -80,32 +64,40 @@ struct VoiceAutoSendTests {
 
     @Test func silenceFromTheStartNeverSends() {
         let start = Date()
-        var watch = VoiceWatch(since: start)
+        var watch = VoiceWatch()
         for second in 0..<20 {
             #expect(watch.update(VoiceFrame(words: ""), now: start + Double(second)) == .wait)
         }
         #expect(watch.sendsAt == nil)
     }
 
-    @Test func stopsWhenTheRecordingEnds() {
+    @Test func typingHoldsTheSend() {
         let start = Date()
-        var watch = VoiceWatch(since: start)
-        #expect(watch.update(nil, now: start + 4) == .wait)
-        #expect(watch.update(nil, now: start + 6) == .stop)
-        var recording = VoiceWatch(since: start)
-        _ = recording.update(VoiceFrame(words: ""), now: start)
-        #expect(recording.update(nil, now: start + 0.5) == .wait)
-        #expect(recording.update(nil, now: start + 1.5) == .stop)
+        var watch = VoiceWatch()
+        _ = watch.update(VoiceFrame(words: "fix it"), now: start)
+        _ = watch.update(VoiceFrame(words: "fix it"), now: start + 1)
+        #expect(watch.sendsAt != nil)
+        watch.typed(now: start + 2)
+        #expect(watch.sendsAt == nil)
+        #expect(watch.update(VoiceFrame(words: "fix it"), now: start + 2.5) == .wait)
     }
 
-    @Test func voiceKeysFollowClaudesKeybindings() {
-        #expect(VoiceKeys.parse(nil) == [" "])
-        let backtick = #"{"bindings":[{"context":"Chat","bindings":{"`":"voice:pushToTalk","space":null}}]}"#
-        #expect(VoiceKeys.parse(Data(backtick.utf8)) == ["`"])
-        let combo = #"{"bindings":[{"context":"Chat","bindings":{"meta+k":"voice:pushToTalk","space":null}}]}"#
-        #expect(VoiceKeys.parse(Data(combo.utf8)).isEmpty)
-        let elsewhere = #"{"bindings":[{"context":"Global","bindings":{"`":"voice:pushToTalk"}}]}"#
-        #expect(VoiceKeys.parse(Data(elsewhere.utf8)) == [" "])
+    @Test func wordsBothPassesAgreeOnSettle() {
+        var text = VoiceText()
+        text.heard("fix the")
+        #expect(text.settled.isEmpty && text.changing == "fix the")
+        text.heard("fix the header so")
+        #expect(text.settled == "fix the" && text.changing == "header so")
+        text.heard("fix the head is so the tabs")
+        #expect(text.settled == "fix the" && text.changing == "head is so the tabs")
+        #expect(text.all == "fix the head is so the tabs")
+    }
+
+    @Test func levelsRunFromQuietToLoud() {
+        #expect(VoiceLevel.of(0) == 1)
+        #expect(VoiceLevel.of(0.001) == 1)
+        #expect(VoiceLevel.of(0.5) == 8)
+        #expect((2...7).contains(VoiceLevel.of(0.02)))
     }
 }
 #endif

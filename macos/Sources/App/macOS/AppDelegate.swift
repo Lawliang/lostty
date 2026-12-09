@@ -408,8 +408,8 @@ class AppDelegate: NSObject,
         // Keys typed since an agent's last prompt keep the trash's close
         // check from typing into that prompt.
         PaneTyping.watchKeys()
-        // A Claude dictation sends itself when you stop talking.
-        VoiceAutoSend.shared.start()
+        // Backtick in an agent's pane dictates to it.
+        VoiceDictation.shared.start()
         ClaudeRuntime.shared.messageKeptInside = { CanvasController.shared?.messageKeptInside(pane: $0, target: $1) }
         ClaudeRuntime.shared.messageSent = { CanvasController.shared?.messageSent(from: $0, to: $1, arrives: $2) }
         // Each request's end: gold coins and what it cost, in the pane's
