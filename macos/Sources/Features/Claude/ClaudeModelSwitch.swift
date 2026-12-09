@@ -176,8 +176,8 @@ final class ClaudeModelQueue: ObservableObject {
     static let returnKey = "\\r"
     /// How often, and how many times, Lostty looks for Claude Code's
     /// "Switch model?" after typing the command.
-    static let confirmDelay: TimeInterval = 1
-    static let confirmTries = 4
+    static let confirmDelay: TimeInterval = 0.1
+    static let confirmTries = 40
 
     @Published private(set) var queued: [UUID: Switch] = [:]
     private let hands: Hands

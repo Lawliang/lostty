@@ -134,7 +134,7 @@ struct ClaudeModelQueueTests {
         let fake = Pane()
         let switches = queue(fake)
         switches.pick(sonnet, in: pane, current: "Opus 5.5")
-        for _ in 0..<6 { fake.runLater() }
+        for _ in 0...ClaudeModelQueue.confirmTries { fake.runLater() }
         #expect(fake.sent == ["/model claude-sonnet-5-5"])
         fake.asks = true
         fake.runLater()
