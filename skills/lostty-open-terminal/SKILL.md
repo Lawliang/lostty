@@ -15,7 +15,10 @@ The owner wants every new session on their screen, never a hidden subagent or a 
    End the directive with its job: `First run: lostty +job "<Build|Verify|Review|Fix|Test|Research|Docs>"`.
 2. **Run the command:**
 
-       "${LOSTTY_BIN:-lostty}" +open-terminal <folder> --title <what it's for> --prompt-file <directive file>
+       "${LOSTTY_BIN:-lostty}" +open-terminal "$PWD" --title <what it's for> --prompt-file <directive file>
+
+   Work in your own worktree: pass your own folder (`$PWD`), and it opens as a new tab in your card.
+   Pass another folder only for work in another repo or worktree.
 
    Options:
    - `--branch <name>`: the work gets a new branch in a worktree of its own (`<repo>/.claude/worktrees/<name>`),
@@ -23,14 +26,14 @@ The owner wants every new session on their screen, never a hidden subagent or a 
      once its work is in main. Don't make the worktree yourself.
    - `--agent claude|codex|agy|none`: which agent starts (default `claude`); `agy` is Gemini, on Neon unless
      `--model` says otherwise; `none` opens a plain shell.
-   - `--title <text>`: the new card's title, such as `Review: photo upload`, so the owner sees what it's for.
+   - `--title <text>`: the new tab's or card's title, such as `Review: photo upload`, so the owner sees what it's for.
      Give one every time.
    - `--model <model>`: the agent's model, as its `--model` flag takes it.
    - `--permission ask|edits|auto|full`: how freely it acts. Leave it out to use the owner's own settings.
 
    It prints `opened <session id> <name> pane <pane id>` and a `Next:` line once the terminal is on screen and
-   the agent has started. Run from a card on Lostty's canvas: in your own worktree (no `--branch`), it joins your
-   card as a row under your title bar. With `--branch`, it opens as its own card beside yours, in your zone.
+   the agent has started. Run from a card on Lostty's canvas: in your own worktree (no `--branch`), it opens as a
+   new tab in your card. With `--branch`, or in another folder, it opens as its own card beside yours, in your zone.
 3. **Tell the owner** a terminal opened, its folder, and what you asked it to do. To check on it later, read it:
    `tmux -L lostty capture-pane -p -t '<session id>'`.
 
