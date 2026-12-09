@@ -1286,7 +1286,9 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             if !selection.contains(id) { selection = [] }
             return false
         }
-        guard point.y < frame.minY + CardView.headerHeight else { return false }
+        // Orca: a stack's header is a row per terminal.
+        let header = cards.first { $0.id == id }.map(OrcaStack.headerHeight(of:)) ?? CardView.headerHeight
+        guard point.y < frame.minY + header else { return false }
         toggleSelection(id)
         return true
     }

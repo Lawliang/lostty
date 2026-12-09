@@ -79,6 +79,8 @@ final class CardController: BaseTerminalController {
         sidebar.focusedSurfaceID = surface.id
         watchAppearance()
         canvas?.cardDidFocus(self)
+        // Orca: whatever gets the keyboard in a stack is the terminal shown.
+        OrcaStack.reveal(surface, in: self)
     }
 
     /// Panes added or gone: the canvas keeps, retires or brings back the card.

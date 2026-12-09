@@ -87,10 +87,13 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   first step, as the open-terminal skill tells it. The job only labels the
   row; it changes nothing the agent may do. Click a row to show that
   terminal; the card shows one at a time. The row under the pointer and
-  the row being shown are tinted. Hover the shown row and a small chevron
-  appears beside its text: click it to fold the rows into one row of tabs
-  (Tab Mode), and again to unfold them (Thread Mode). Tabs that don't fit
-  scroll sideways. A helper opened with `--branch` (its own worktree)
+  the row being shown are tinted. A chevron at the header's right end
+  folds the rows into one row of tabs (Tab Mode), and unfolds them again
+  (Thread Mode); the card remembers its mode across restarts. A card too
+  short for its rows shows tabs. Tabs that don't fit scroll sideways.
+  Whichever terminal gets the keyboard (a closed helper's neighbour, a
+  split key) is the one shown, and when a card stops being a stack every
+  terminal shows again. A helper opened with `--branch` (its own worktree)
   still gets its own card.
 - **Smoke on a working tab.** While a terminal's Claude works, wisps of
   ASCII smoke drift across its row or title bar. Under the words they stay

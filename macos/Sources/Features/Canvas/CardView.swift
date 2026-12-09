@@ -225,6 +225,7 @@ final class CardView: NSView, CanvasStacked {
         for view in card.surfaceTree {
             if let surface = view.surface { ghostty_surface_set_occlusion(surface, mode == .live) }
         }
+        header.setOnScreen(mode == .live)
     }
 }
 

@@ -12,10 +12,11 @@ import SwiftUI
 enum OrcaStack {
     /// Each row is as tall as a lone card's title bar, in its colors.
     static var rowHeight: CGFloat { CardView.headerHeight }
-    /// Each row sits where a lone card's title does: no air above the
-    /// first, and air below the last before the terminal.
-    static let topPadding: CGFloat = 0
-    static let bottomPadding: CGFloat = 0
+    /// Thread Mode's rows leave the terminal at least this tall, else the
+    /// card shows Tab Mode.
+    static let minTerminal: CGFloat = 120
+    /// Room at the header's right end for the mode toggle.
+    static let toggleRoom: CGFloat = 38
 
     /// The card's terminals in row order; empty when it isn't a stack (a
     /// lone pane, or splits the owner made).
@@ -64,7 +65,18 @@ enum OrcaStack {
     /// one row its tabs share (Tab Mode).
     static func headerHeight(of card: CardController) -> CGFloat {
         if let sliding = OrcaStackModes.shared.sliding[card.id] { return sliding }
-        return headerHeight(of: card, tabbed: OrcaStackModes.shared.isTabbed(card.id))
+        return headerHeight(of: card, tabbed: isTabbed(card))
+    }
+
+    /// Whether Thread Mode's rows leave the terminal room on the card.
+    static func fitsThread(_ card: CardController) -> Bool {
+        guard let height = card.canvas?.views[card.id]?.bounds.height, height > 0 else { return true }
+        return CGFloat(headerRows(of: card).count) * rowHeight + minTerminal <= height
+    }
+
+    /// The card shows Tab Mode: chosen, or Thread Mode doesn't fit.
+    static func isTabbed(_ card: CardController) -> Bool {
+        OrcaStackModes.shared.isTabbed(card.id) || !fitsThread(card)
     }
 
     /// The header's height in Tab Mode (`tabbed`) or Thread Mode, settled.
@@ -72,7 +84,7 @@ enum OrcaStack {
         let count = headerRows(of: card).count
         guard count > 0 else { return CardView.headerHeight }
         if isSlim(card) { return slimHeight }
-        return topPadding + CGFloat(tabbed ? 1 : count) * rowHeight + bottomPadding
+        return CGFloat(tabbed ? 1 : count) * rowHeight
     }
 
     /// Shows `pane` in its card and gives it the keyboard.
@@ -82,12 +94,23 @@ enum OrcaStack {
     }
 
     /// A stack always shows one terminal: after a pane opens or goes, the
-    /// focused one, else the royal.
+    /// focused one, else the royal. When it stops being a stack, every
+    /// terminal shows again, and it leaves Tab Mode.
     static func keepOneShown(_ card: CardController) {
         let rows = rows(of: card)
-        guard let first = rows.first, shown(in: card) == nil else { return }
+        guard let first = rows.first else {
+            guard zoomedHere.remove(card.id) != nil else { return }
+            OrcaStackModes.shared.set(card.id, tabbed: false)
+            if card.surfaceTree.zoomed != nil { card.surfaceTree = SplitTree(root: card.surfaceTree.root, zoomed: nil) }
+            return
+        }
+        guard shown(in: card) == nil else { return }
         zoom(card, to: card.focusedSurface.flatMap { rows.contains($0) ? $0 : nil } ?? first)
     }
+
+    /// The cards a stack zoomed to one terminal, so only those unzoom when
+    /// they stop being stacks; a zoom the owner made stays.
+    private static var zoomedHere: Set<UUID> = []
 
     /// Focus moved to a hidden terminal of a stack (an arrow, a notice):
     /// show it.
@@ -98,6 +121,7 @@ enum OrcaStack {
 
     private static func zoom(_ card: CardController, to pane: Ghostty.SurfaceView) {
         guard let node = card.surfaceTree.root?.node(view: pane), card.surfaceTree.zoomed != node else { return }
+        zoomedHere.insert(card.id)
         card.surfaceTree = SplitTree(root: card.surfaceTree.root, zoomed: node)
     }
 
@@ -188,13 +212,25 @@ final class OrcaRowTitles: ObservableObject {
 }
 
 /// Orca: which stack cards show their terminals as one row of tabs (Tab
-/// Mode) instead of stacked rows (Thread Mode, the default). Kept while
-/// Lostty runs.
+/// Mode) instead of stacked rows (Thread Mode, the default). Kept in
+/// `modes.json` across restarts.
 @MainActor
 final class OrcaStackModes: ObservableObject {
-    static let shared = OrcaStackModes()
+    static let shared = OrcaStackModes(url: OrcaData.folder.appendingPathComponent("modes.json"))
 
-    @Published private(set) var tabbed: Set<UUID> = []
+    private let url: URL
+    @Published private(set) var tabbed: Set<UUID> {
+        didSet {
+            guard tabbed != oldValue else { return }
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? JSONEncoder().encode(tabbed).write(to: url, options: .atomic)
+        }
+    }
+
+    init(url: URL) {
+        self.url = url
+        tabbed = (try? JSONDecoder().decode(Set<UUID>.self, from: Data(contentsOf: url))) ?? []
+    }
 
     /// A card's header height while its change of mode slides
     /// (OrcaStackRows), in place of the settled one.
@@ -203,7 +239,12 @@ final class OrcaStackModes: ObservableObject {
     func isTabbed(_ card: UUID) -> Bool { tabbed.contains(card) }
 
     func toggle(_ card: UUID) {
-        if tabbed.remove(card) == nil { tabbed.insert(card) }
+        set(card, tabbed: !isTabbed(card))
+    }
+
+    func set(_ card: UUID, tabbed on: Bool) {
+        guard on != isTabbed(card) else { return }
+        if on { tabbed.insert(card) } else { tabbed.remove(card) }
     }
 }
 
@@ -234,6 +275,8 @@ final class OrcaStackState: ObservableObject {
     /// The rows are drawn as Tab Mode's: it lags the mode while the header
     /// slides up into it, so the rows fold away under the terminal.
     @Published var showsTabs = false
+    /// The card is in view: its rows look for new titles each second.
+    @Published var onScreen = true
     /// In the rows' own space, before the scroll.
     var frames: [UUID: CGRect] = [:]
     var chevron: CGRect = .null
@@ -257,7 +300,7 @@ final class OrcaStackRows: NSView {
         self.card = card
         host = PassthroughHostingView(rootView: OrcaStackRowsContent(card: card, canvas: canvas, state: state))
         super.init(frame: .zero)
-        state.showsTabs = OrcaStackModes.shared.isTabbed(card.id)
+        state.showsTabs = OrcaStack.isTabbed(card)
         // While it slides, the header cuts the rows off at its bottom.
         wantsLayer = true
         layer?.masksToBounds = true
@@ -308,7 +351,30 @@ final class OrcaStackRows: NSView {
         edge.frame = CGRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1)
         edge.zPosition = 1
         CATransaction.commit()
+        // A resize can leave Thread Mode no room, or give it back.
+        if OrcaStackModes.shared.sliding[card.id] == nil, state.showsTabs != OrcaStack.isTabbed(card) {
+            state.showsTabs = OrcaStack.isTabbed(card)
+        }
         clampScroll()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { stopSlide() }
+    }
+
+    /// Whether the card is in view (CardView's mode).
+    func setOnScreen(_ shown: Bool) {
+        if state.onScreen != shown { state.onScreen = shown }
+    }
+
+    /// A slide cut short (the card closed): its terminals resize again.
+    private func stopSlide() {
+        guard let slide else { return }
+        slide.invalidate()
+        self.slide = nil
+        OrcaStackModes.shared.sliding[card.id] = nil
+        card.holdGrids(false)
     }
 
     override func updateTrackingAreas() {
@@ -321,7 +387,7 @@ final class OrcaStackRows: NSView {
     override func mouseMoved(with event: NSEvent) { point(event) }
     override func mouseExited(with event: NSEvent) { set(nil, chevron: false) }
 
-    private var isTabbed: Bool { OrcaStackModes.shared.isTabbed(card.id) }
+    private var isTabbed: Bool { OrcaStack.isTabbed(card) }
 
     /// `point`, in this view, in the rows' space.
     private func inRows(_ point: CGPoint) -> CGPoint {
@@ -333,11 +399,9 @@ final class OrcaStackRows: NSView {
         return state.frames.first { $0.value.contains(point) }?.key
     }
 
-    /// Whether `point` is on the mode chevron, which only the shown row's
-    /// hover reveals.
+    /// Whether `point` is on the mode toggle.
     private func onChevron(_ point: CGPoint) -> Bool {
-        guard let shown = OrcaStack.shown(in: card), pane(at: point) == shown.id else { return false }
-        return state.chevron.contains(inRows(point))
+        state.chevron.contains(point)
     }
 
     private func point(_ event: NSEvent) {
@@ -372,7 +436,7 @@ final class OrcaStackRows: NSView {
 
     private var maxScroll: CGFloat {
         guard isTabbed else { return 0 }
-        return max(0, (state.frames.values.map(\.maxX).max() ?? 0) - bounds.width)
+        return max(0, (state.frames.values.map(\.maxX).max() ?? 0) + OrcaStack.toggleRoom - bounds.width)
     }
 
     private func clampScroll() {
@@ -395,11 +459,15 @@ final class OrcaStackRows: NSView {
             slide?.invalidate()
             slide = nil
             OrcaStackModes.shared.sliding[card.id] = nil
+            if tabbed { withAnimation(OrcaLook.quick) { self.state.showsTabs = true } }
             relayoutCard()
             card.holdGrids(false)
-            if tabbed { withAnimation(OrcaLook.quick) { self.state.showsTabs = true } }
-            // Once the tabs have their places.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.revealShown() }
+            // Once the tabs have their places: the shown one in view, and the
+            // hover where the pointer is now.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                self?.revealShown()
+                self?.refreshHover()
+            }
         }
         guard from != to, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return finish() }
         card.holdGrids(true)
@@ -419,6 +487,13 @@ final class OrcaStackRows: NSView {
         slide = timer
     }
 
+    private func refreshHover() {
+        guard let window else { return }
+        let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        guard bounds.contains(point), !isHidden else { return set(nil, chevron: false) }
+        set(pane(at: point), chevron: onChevron(point))
+    }
+
     private func relayoutCard() {
         var view: NSView? = self
         while let next = view, !(next is CardView) { view = next.superview }
@@ -429,7 +504,8 @@ final class OrcaStackRows: NSView {
     /// Scrolls Tab Mode's row until the shown tab is in view.
     private func revealShown() {
         guard isTabbed, let shown = OrcaStack.shown(in: card), let frame = state.frames[shown.id] else { return }
-        if frame.maxX - state.scroll > bounds.width { state.scroll = frame.maxX - bounds.width }
+        let room = bounds.width - OrcaStack.toggleRoom
+        if frame.maxX - state.scroll > room { state.scroll = frame.maxX - room }
         if frame.minX - state.scroll < 0 { state.scroll = frame.minX }
         clampScroll()
     }
@@ -458,21 +534,22 @@ struct OrcaStackRowsContent: View {
     @ObservedObject private var titles = OrcaRowTitles.shared
     @ObservedObject private var agents = PaneAgentModels.shared
     @ObservedObject private var runtime = ClaudeRuntime.shared
-    @ObservedObject private var modes = OrcaStackModes.shared
     @ObservedObject private var usage = ClaudeUsageRuntime.shared
     @ObservedObject private var sleep = PaneSleep.shared
 
     private static let space = "orca-stack"
+    private static let header = "orca-stack-header"
 
     var body: some View {
         // Titles and names change without telling SwiftUI: a look each
         // second.
-        TimelineView(.periodic(from: .now, by: 1)) { _ in
+        // Off screen, it waits until it's back in view.
+        TimelineView(.periodic(from: .now, by: state.onScreen ? 1 : 3600)) { _ in
             let rows = OrcaStack.headerRows(of: card, parents: spawn.parents)
             // A lone terminal is the one shown; it has no mode to switch.
             let lone = rows.count == 1
             let shown = lone ? rows.first : OrcaStack.shown(in: card)
-            let tabbed = state.showsTabs
+            let tabbed = state.showsTabs && !lone
             VStack(spacing: 0) {
                 if lone, let pane = rows.first, !OrcaStack.runsAgent(pane) {
                     Text(topic(of: pane, royal: true))
@@ -489,6 +566,7 @@ struct OrcaStackRowsContent: View {
                             row(pane, index: index, shown: pane === shown, tabbed: true, lone: lone)
                         }
                     }
+                    .padding(.trailing, lone ? 0 : OrcaStack.toggleRoom)
                     .frame(height: OrcaStack.rowHeight)
                     .coordinateSpace(name: Self.space)
                     .offset(x: -state.scroll)
@@ -505,7 +583,16 @@ struct OrcaStackRowsContent: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.top, OrcaStack.topPadding)
+            // One toggle at the header's right end, on the first row, while
+            // both modes fit.
+            .overlay(alignment: .topTrailing) {
+                if !lone, OrcaStack.fitsThread(card) {
+                    chevron(tabbed: tabbed)
+                        .frame(height: OrcaStack.rowHeight)
+                        .padding(.trailing, 8)
+                }
+            }
+            .coordinateSpace(name: Self.header)
             .onPreferenceChange(OrcaRowFrames.self) { state.frames = $0 }
             .onPreferenceChange(OrcaChevronFrame.self) { state.chevron = $0 }
         }
@@ -557,14 +644,11 @@ struct OrcaStackRowsContent: View {
                 }
             }
             .orcaSmokeText()
-            // Every tab keeps the chevron's room, so none shifts; only the
-            // shown one has it.
-            if !lone, shown || tabbed { chevron(visible: shown && hovered, tabbed: tabbed) }
             if !tabbed { Spacer(minLength: 6) }
         }
         // In Thread Mode a helper sits under its royal, indented.
         .padding(.leading, 12 + (royal || tabbed ? 0 : 26))
-        .padding(.trailing, tabbed ? 12 : 8)
+        .padding(.trailing, tabbed ? 12 : lone ? 8 : OrcaStack.toggleRoom)
         .frame(maxWidth: tabbed ? nil : .infinity, maxHeight: .infinity, alignment: .leading)
         // Its agent is working: smoke drifts across the row, low under its words.
         .orcaSmoke(working: working(pane), tint: zoneTint)
@@ -588,10 +672,9 @@ struct OrcaStackRowsContent: View {
         .accessibilityAddTraits(.isButton)
     }
 
-    /// Switches Thread and Tab Mode: beside the shown row's text, seen
-    /// while the pointer is on that row.
-    private func chevron(visible: Bool, tabbed: Bool) -> some View {
-        let lit = visible && state.overChevron
+    /// Switches Thread and Tab Mode.
+    private func chevron(tabbed: Bool) -> some View {
+        let lit = state.overChevron
         return Path { path in
             path.move(to: CGPoint(x: 3.5, y: 8.75))
             path.addLine(to: CGPoint(x: 7, y: 5.25))
@@ -604,12 +687,9 @@ struct OrcaStackRowsContent: View {
         // the pointer.
         .background(Circle().fill(Color.white.opacity(lit ? 0.07 : 0.035)).frame(width: 22, height: 22))
         .frame(width: 22, height: 26)
-        .opacity(visible ? 1 : 0)
-        .animation(OrcaLook.quick, value: visible)
         .animation(OrcaLook.quick, value: lit)
         .background(GeometryReader { geometry in
-            Color.clear.preference(
-                key: OrcaChevronFrame.self, value: visible ? geometry.frame(in: .named(Self.space)) : .null)
+            Color.clear.preference(key: OrcaChevronFrame.self, value: geometry.frame(in: .named(Self.header)))
         })
         .accessibilityLabel(tabbed ? "Expand to Thread Mode" : "Collapse to Tab Mode")
     }

@@ -19,6 +19,10 @@ final class CardHeaderView: NSView {
     private var start: (point: CGPoint, origins: [UUID: CGPoint])?
     /// Whether the press moved the card: a press that didn't picks a row.
     private var dragged = false
+    /// Where the press was, in the window: a wobble shorter than
+    /// `dragSlop` is still a click.
+    private var pressedAt: CGPoint = .zero
+    private static let dragSlop: CGFloat = 3
 
     init(card: CardController, canvas: CanvasController) {
         self.card = card
@@ -36,6 +40,12 @@ final class CardHeaderView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// Orca: whether the card is in view, so its rows stop looking for new
+    /// titles while it isn't.
+    func setOnScreen(_ shown: Bool) {
+        stack.setOnScreen(shown)
+    }
 
     override var isFlipped: Bool { true }
     override var wantsUpdateLayer: Bool { true }
@@ -65,6 +75,7 @@ final class CardHeaderView: NSView {
         guard let canvas, let point = documentPoint(event) else { return }
         start = (point, canvas.beginMove(card.id))
         dragged = false
+        pressedAt = event.locationInWindow
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -72,6 +83,8 @@ final class CardHeaderView: NSView {
         // Off the canvas, a lone card holds still while it counts down.
         guard start.origins.count > 1 || !CanvasUnmerge.shared.dragged(card, on: canvas) else { return }
         guard let point = documentPoint(event) else { return }
+        let moved = hypot(event.locationInWindow.x - pressedAt.x, event.locationInWindow.y - pressedAt.y)
+        guard dragged || moved >= Self.dragSlop else { return }
         dragged = true
         canvas.move(start.origins, by: CGSize(width: point.x - start.point.x, height: point.y - start.point.y))
     }
