@@ -93,17 +93,33 @@ final class NewTerminalRequests {
         config.workingDirectory = folder
         if let start = RepoSetup.firstLine(in: folder, command: request.startCommand) { config.initialInput = start + "\n" }
         let made: BaseTerminalController
+        // Orca: a helper in its asker's own worktree joins the asker's card.
+        var joined: Ghostty.SurfaceView?
         if let canvas = CanvasController.shared, let asker = request.from.flatMap(UUID.init(uuidString:)),
            let card = canvas.cards.first(where: { $0.surfaceTree.contains { $0.id == asker } }) {
-            made = canvas.newCard(beside: card, baseConfig: config, folder: folder).card
+            let askerView = card.surfaceTree.first { $0.id == asker }
+            let askerFolder = askerView?.pwd
+            let same = await Task.detached(priority: .userInitiated) { [folder] in
+                OrcaStack.sameWorktree(folder, askerFolder)
+            }.value
+            if same, let askerView, let pane = OrcaStack.join(card, beside: askerView, config: config) {
+                joined = pane
+                made = card
+            } else {
+                made = canvas.newCard(beside: card, baseConfig: config, folder: folder).card
+            }
         } else {
             made = TerminalController.newWindow(ghostty, withBaseConfig: config)
         }
-        guard let pane = made.surfaceTree.first(where: { _ in true })?.id else {
+        guard let pane = joined?.id ?? made.surfaceTree.first(where: { _ in true })?.id else {
             return .failed("Couldn't open a window on your Mac.")
         }
         if let title = request.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
-            made.titleOverride = title
+            if joined != nil {
+                OrcaRowTitles.shared.set(title, for: pane, open: Set(LastSessionStore.openPanes().map(\.uuidString)))
+            } else {
+                made.titleOverride = title
+            }
         }
         // Its folder from the start: an agent typed in at once may keep
         // the shell from ever reporting it, and the title bar's branch

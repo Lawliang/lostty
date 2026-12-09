@@ -9,6 +9,10 @@ enum TraceStyle: String, CaseIterable {
     case skin, skinNoGlow, window
 
     static let defaultsKey = "LosttyTraceStyle"
+    /// The edge trace is deprecated: a working terminal shows the
+    /// smoke in its title bar instead (OrcaSmoke). The
+    /// trace's code stays; set this to false to draw it again.
+    static let deprecated = true
     /// What a new Lostty shows until the person picks another.
     static let initial: TraceStyle = .skin
 

@@ -803,6 +803,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             add(card, frame: frame)
             focus(card)
         }
+        OrcaStack.keepOneShown(card)
         updateVisibility()
         views[card.id]?.panesChanged()
         saveSoon()

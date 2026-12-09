@@ -65,6 +65,10 @@ extension CanvasController {
     /// A `lostty +ticket` user var: the report Core applies, and for an add
     /// with `--after`, the link from the new ticket to the one it waits for.
     func orcaReported(json: String, from pane: UUID) {
+        if let job = OrcaRowTitles.job(json: json) {
+            OrcaRowTitles.shared.setJob(job, for: pane, open: Set(LastSessionStore.openPanes().map(\.uuidString)))
+            return
+        }
         let (core, after) = OrcaAfter.split(json)
         guard let report = TicketReport(json: core) else { return }
         let before = Set(tickets.compactMap(\.key))

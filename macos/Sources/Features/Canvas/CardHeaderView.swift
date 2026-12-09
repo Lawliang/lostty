@@ -15,8 +15,12 @@ final class CardHeaderView: NSView {
     private let rename: CardRenameButton
     /// Orca: what the card's agents need.
     private let dot: OrcaCardDot
+    /// Orca: a row per terminal, when the card holds its royal's helpers.
+    private let stack: OrcaStackRows
     /// Where a drag started, and where the cards it moves were then.
     private var start: (point: CGPoint, origins: [UUID: CGPoint])?
+    /// Whether the press moved the card: a press that didn't picks a row.
+    private var dragged = false
 
     init(card: CardController, canvas: CanvasController) {
         self.card = card
@@ -24,11 +28,13 @@ final class CardHeaderView: NSView {
         let rename = CardRenameButton { [weak card] in card?.promptTabTitle() }
         self.rename = rename
         dot = OrcaCardDot(card: card)
+        stack = OrcaStackRows(card: card, canvas: canvas)
         content = PassthroughHostingView(rootView: CardHeaderContent(card: card) { rename.frame = $0 })
         super.init(frame: .zero)
         wantsLayer = true
         addSubview(content)
         addSubview(rename)
+        addSubview(stack)
         addSubview(dot)
     }
 
@@ -47,7 +53,14 @@ final class CardHeaderView: NSView {
     override func layout() {
         super.layout()
         content.frame = bounds
-        dot.frame = OrcaCardDot.frame(in: bounds, zoom: enclosingScrollView?.magnification ?? 1)
+        stack.frame = bounds
+        let stacked = !OrcaStack.headerRows(of: card).isEmpty
+        content.isHidden = stacked
+        stack.isHidden = !stacked
+        rename.isHidden = stacked || LosttyWindowStyle.isMockup
+        // Orca: Tab Mode has no dot.
+        dot.frame = stacked && OrcaStackModes.shared.isTabbed(card.id)
+            ? .zero : OrcaCardDot.frame(in: bounds, zoom: enclosingScrollView?.magnification ?? 1)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -58,6 +71,7 @@ final class CardHeaderView: NSView {
         }
         guard let canvas, let point = documentPoint(event) else { return }
         start = (point, canvas.beginMove(card.id))
+        dragged = false
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -65,6 +79,7 @@ final class CardHeaderView: NSView {
         // Off the canvas, a lone card holds still while it counts down.
         guard start.origins.count > 1 || !CanvasUnmerge.shared.dragged(card, on: canvas) else { return }
         guard let point = documentPoint(event) else { return }
+        dragged = true
         canvas.move(start.origins, by: CGSize(width: point.x - start.point.x, height: point.y - start.point.y))
     }
 
@@ -73,6 +88,13 @@ final class CardHeaderView: NSView {
         start = nil
         CanvasUnmerge.shared.cancel()
         canvas?.endMove()
+        // Orca: a click on a stack's row shows its terminal.
+        if !dragged, !stack.isHidden { stack.click(at: convert(event.locationInWindow, from: nil)) }
+    }
+
+    /// Orca: a sideways scroll moves a stack's tabs; any other pans the canvas.
+    override func scrollWheel(with event: NSEvent) {
+        if stack.isHidden || !stack.scroll(event) { super.scrollWheel(with: event) }
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -275,6 +297,8 @@ struct CardHeaderContent: View {
     /// The agent the focused pane's hooks report; only this card's pane,
     /// so a change elsewhere doesn't redraw it.
     @State private var hookAgent: TerminalAgent?
+    /// Whether the focused pane's agent is working, for the smoke.
+    @State private var working = false
     let pencilMoved: (CGRect) -> Void
 
     init(card: CardController, pencilMoved: @escaping (CGRect) -> Void) {
@@ -324,6 +348,13 @@ struct CardHeaderContent: View {
         .padding(.leading, Self.titleInset)
         .padding(.trailing, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Its agent is working: smoke drifts behind the left of the title bar,
+        // as on a stack's rows.
+        .background(alignment: .leading) { OrcaSmoke(working: working) }
+        .onReceive(ClaudeRuntime.shared.$phases) { phases in
+            let now: Bool = if let pane = sidebar.focusedSurfaceID, case .racing = phases[pane] { true } else { false }
+            if working != now { working = now }
+        }
         .coordinateSpace(name: Self.space)
         .onReceive(PaneAgentModels.shared.$agents) { _ in readAgent() }
         .onReceive(PaneSleep.shared.$phases) { _ in readAgent() }

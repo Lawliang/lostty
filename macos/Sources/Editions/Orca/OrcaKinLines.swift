@@ -25,8 +25,8 @@ final class OrcaKinLines: NSView {
     static let fadeRest: CGFloat = 0.1
     static let restOpacity: Float = 0.5
     /// Outside any zone.
-    /// The focused card's border: off-white, whatever its zone.
-    static let ringColor = LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupText)
+    /// The focused card's border: a faint off-white, whatever its zone.
+    static let ringColor = LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupText).withAlphaComponent(0.6)
     static let noZone = NSColor(srgbRed: 0.6, green: 0.6, blue: 0.62, alpha: 1)
 
     weak var canvas: CanvasController?

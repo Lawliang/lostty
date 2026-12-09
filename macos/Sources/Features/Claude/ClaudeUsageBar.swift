@@ -16,8 +16,9 @@ import SwiftUI
 /// then shortens the meters (`ClaudeUsageFit`), so every window still
 /// shows how it's doing.
 struct ClaudeUsageBar: View {
-    /// A standard title bar's height, or the Mockup window style's 28pt.
-    static var height: CGFloat { LosttyWindowStyle.barHeight }
+    /// A standard title bar's height, or as tall as a card's title bar in
+    /// the Mockup window style, where its contents keep to the bottom.
+    static var height: CGFloat { LosttyWindowStyle.isMockup ? 46 : LosttyWindowStyle.barHeight }
 
     @ObservedObject var model: ExtensionSidebarModel
     @ObservedObject private var usage = ClaudeUsageRuntime.shared
@@ -30,6 +31,7 @@ struct ClaudeUsageBar: View {
     /// This bar's pane only: observing the monitor would redraw every
     /// card's bar whenever any pane's numbers moved.
     @State private var resources: PaneResources?
+    @State private var showsReadings = false
 
     private var pane: UUID? { model.focusedSurfaceID }
     private var chrome: NSColor { model.cardColor ?? model.chromeColor ?? .windowBackgroundColor }
@@ -82,7 +84,8 @@ struct ClaudeUsageBar: View {
         .lineLimit(1)
         // Never wider than the window: a narrow one truncates the text.
         .frame(minWidth: 0, maxWidth: .infinity)
-        .frame(height: Self.height)
+        .frame(height: LosttyWindowStyle.barHeight)
+        .frame(height: Self.height, alignment: .bottom)
         .clipped()
         .background(GeometryReader { geo in
             Color.clear
@@ -121,19 +124,82 @@ struct ClaudeUsageBar: View {
 
     /// The chips in a style: their text, padding and the space between.
     private func metersWidth(_ style: ClaudeUsageFit.Style) -> CGFloat {
-        var texts: [String] = []
-        if hasSession { texts.append(contextText(style)) }
-        if let resources { texts.append(resourcesText(resources, style)) }
-        guard !texts.isEmpty else { return 0 }
-        return texts.map { ClaudeUsageFont.width($0) }.reduce(0, +)
-            + CGFloat(texts.count) * 16 + CGFloat(texts.count - 1) * 6
+        var width: CGFloat = 0
+        if hasSession { width += 16 + 19 + ClaudeUsageFont.width("1000K/1000K") }
+        if let resources, Self.isHot(resources) {
+            width += 6 + 16 + 44 + ClaudeUsageFont.width(ClaudeUsageFormat.percent(resources.cpu) + PaneResourceMath.memory(resources.memory))
+        }
+        return width
     }
 
+    /// CPU and memory show only while one is high.
+    static func isHot(_ resources: PaneResources) -> Bool {
+        resources.cpu > 50 || resources.memory > 1 << 30
+    }
+
+    private static let hot = Color(red: 0.92, green: 0.75, blue: 0.24)
+
+    /// Context as a ring and its tokens (84K), always; CPU and memory beside it,
+    /// in amber, only while one is high.
     private func meters(_ style: ClaudeUsageFit.Style) -> some View {
-        HStack(spacing: 6) {
-            if hasSession { chip(contextLine(style)) }
-            if let resources { chip(resourcesLine(resources, style)) }
+        let context = pane.flatMap { usage.contexts[$0] }
+        // The ring fills toward auto-compact, not the whole window.
+        let percent = context?.compactPercent ?? 0
+        let full = percent >= 80
+        return HStack(spacing: 6) {
+            if hasSession {
+                // A click shows every reading, the hidden ones too.
+                Button { showsReadings.toggle() } label: {
+                    chip(HStack(spacing: 5) {
+                    ZStack {
+                        Circle().stroke(ink.opacity(0.2), lineWidth: 2)
+                        Circle().trim(from: 0, to: min(1, percent / 100))
+                            .stroke(full ? Self.hot : ink.opacity(0.8), lineWidth: 2)
+                            .rotationEffect(.degrees(-90))
+                    }
+                    .frame(width: 11, height: 11)
+                    Text(ClaudeUsageFormat.thousands(context?.used ?? 0)).foregroundColor(full ? Self.hot : ink.opacity(0.9))
+                        + Text("/" + ClaudeUsageFormat.thousands(context?.compactPoint ?? 0)).foregroundColor(ink.opacity(0.5))
+                })
+                }
+                .buttonStyle(.plain)
+                .help("Context: about \(ClaudeUsageFormat.percent(percent)) of the way to auto-compact")
+                .background(ReadingsAnchor(isShown: $showsReadings) { readings(context) })
+            }
+            if let resources, Self.isHot(resources) {
+                chip(HStack(spacing: 5) {
+                    Image(systemName: "cpu").font(.system(size: 10.5)).foregroundStyle(ink.opacity(0.55))
+                    Text(ClaudeUsageFormat.percent(resources.cpu))
+                    Image(systemName: "memorychip").font(.system(size: 10.5)).foregroundStyle(ink.opacity(0.55)).padding(.leading, 5)
+                    Text(PaneResourceMath.memory(resources.memory))
+                }
+                .foregroundColor(Self.hot)
+                .help("CPU and memory used by what runs in this pane"))
+            }
         }
+    }
+
+    /// Every reading in full, the hidden ones too: a plain card under the
+    /// bar.
+    private func readings(_ context: ClaudeUsageReport.Context?) -> some View {
+        let rows: [(String, String)] = [
+            ("Context", context.map { "\(ClaudeUsageFormat.thousands($0.used))/\(ClaudeUsageFormat.thousands($0.compactPoint))" } ?? "–"),
+            ("CPU", resources.map { ClaudeUsageFormat.percent($0.cpu) } ?? "–"),
+            ("Memory", resources.map { PaneResourceMath.memory($0.memory) } ?? "–"),
+        ]
+        return Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+            ForEach(rows, id: \.0) { row in
+                GridRow {
+                    Text(row.0).foregroundStyle(Color(nsColor: LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupText)).opacity(0.55))
+                    Text(row.1).foregroundStyle(Color(nsColor: LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupText)))
+                }
+            }
+        }
+        .font(ClaudeUsageFont.font(size: 12))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Color(nsColor: LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupBar)), in: RoundedRectangle(cornerRadius: 8))
+        .fixedSize()
     }
 
     private func chip(_ content: some View) -> some View {
@@ -441,4 +507,59 @@ extension NSColor {
         return 0.2126 * c.redComponent + 0.7152 * c.greenComponent + 0.0722 * c.blueComponent > 0.6
     }
 }
+/// Shows `content` in a plain borderless panel just under the view it
+/// backs, left edges together: no arrow, no material. A click anywhere
+/// else closes it.
+private struct ReadingsAnchor<Content: View>: NSViewRepresentable {
+    @Binding var isShown: Bool
+    @ViewBuilder var content: () -> Content
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        let coordinator = context.coordinator
+        guard isShown, let window = view.window else { return coordinator.close() }
+        let host = NSHostingView(rootView: content())
+        let size = host.fittingSize
+        let anchor = window.convertToScreen(view.convert(view.bounds, to: nil))
+        let frame = NSRect(x: anchor.minX, y: anchor.minY - 6 - size.height, width: size.width, height: size.height)
+        if let panel = coordinator.panel {
+            panel.contentView = host
+            panel.setFrame(frame, display: true)
+            return
+        }
+        let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.level = .floating
+        panel.contentView = host
+        window.addChildWindow(panel, ordered: .above)
+        coordinator.panel = panel
+        coordinator.monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak view] event in
+            // A click on the ring itself toggles through its own button.
+            if let view, event.window === view.window, view.convert(view.bounds, to: nil).contains(event.locationInWindow) { return event }
+            isShown = false
+            return event
+        }
+    }
+
+    static func dismantleNSView(_ view: NSView, coordinator: Coordinator) { coordinator.close() }
+
+    @MainActor
+    final class Coordinator {
+        var panel: NSPanel?
+        var monitor: Any?
+
+        func close() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            panel?.parent?.removeChildWindow(panel!)
+            panel?.orderOut(nil)
+            panel = nil
+        }
+    }
+}
+
 #endif

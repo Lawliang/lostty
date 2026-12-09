@@ -25,7 +25,8 @@ struct ExtensionSidebarLayout<Content: View>: View {
                 .overlay(alignment: .topTrailing) {
                     if model.showsNotifications { NotificationStackView() }
                 }
-            ClaudeUsageBar(model: model)
+            // Orca: the Mockup style's bar is the edition's (OrcaBottomBar).
+            if LosttyWindowStyle.isMockup { OrcaBottomBar(model: model) } else { ClaudeUsageBar(model: model) }
             SharpenStrip(model: model)
             if model.showsTasks { PaneTaskStrip(model: model) }
         }

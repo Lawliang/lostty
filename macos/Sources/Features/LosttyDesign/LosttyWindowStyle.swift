@@ -15,8 +15,11 @@ enum LosttyWindowStyle {
 
     /// The mockup's terminal text, background and bars.
     static let mockupText = RGB(r: 0xE8, g: 0xE2, b: 0xEE)
-    static let mockupBackground = RGB(r: 0x17, g: 0x14, b: 0x1B)
+    static let mockupBackground = RGB(r: 0x19, g: 0x17, b: 0x1D)
     static let mockupBar = RGB(r: 0x2C, g: 0x28, b: 0x32)
+    /// A card's edge, outside its content (Quiet Precision).
+    static let mockupEdge = RGB(r: 0x38, g: 0x33, b: 0x3E)
+    static let mockupEdgeWidth: CGFloat = 1
 
     /// A card's title bar and bottom bar: the mockup's 34pt, or a standard
     /// title bar's.
@@ -65,12 +68,15 @@ enum LosttyWindowStyle {
         ghostty_config_load_file(cfg, url.path)
     }
 
-    /// The mockup's terminal: its 12.5pt text, its colors and dim text,
-    /// with the ANSI colors in the same tone.
+    /// The mockup's terminal: its 12.5pt text at 1.55 line height, inset
+    /// 12 points at the sides and 16 at the top (Quiet Precision), its
+    /// colors and dim text, with the ANSI colors in the same tone.
     private static let mockupColors = """
-        font-size = 13
+        font-size = 12.5
         adjust-cell-height = 30%
-        background = #17141B
+        window-padding-x = 12
+        window-padding-y = 16,0
+        background = #19171D
         foreground = #E8E2EE
         cursor-color = #E8E2EE
         selection-background = #3A3442

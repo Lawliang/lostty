@@ -34,10 +34,12 @@ struct ClaudeTraceLayer: View, Equatable {
         // bottom edge over their bottom glow, which it draws too.
         let windowLight = style == .window
         ZStack {
-            if windowLight {
+            if TraceStyle.deprecated {
+                EmptyView()
+            } else if windowLight {
                 PaneLightView(surfaceID: surfaceID, phase: phase, journey: journey, zoom: zoom)
             }
-            if !phase.isOff, !windowLight,
+            if !TraceStyle.deprecated, !phase.isOff, !windowLight,
                let trace = ResolvedTrace.resolve(skin: skins.effectiveSkin(surfaceID), enabled: skins.config.trace) {
                 TraceOverlay(phase: phase, trace: trace, journey: journey,
                              headGlow: style != .skinNoGlow, canvasZoom: zoom)

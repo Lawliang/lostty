@@ -8,10 +8,12 @@ import Combine
 enum OrcaTier: Equatable {
     case royal, peasant
 
-    /// A card's tier: peasant when any of its panes was opened for
-    /// another terminal.
+    /// A card's tier: peasant when any of its panes was opened for a
+    /// terminal in another card. A royal's helpers in its own card
+    /// (OrcaStack) leave it royal.
     static func of(_ panes: [UUID], parents: [String: String]) -> OrcaTier {
-        panes.contains { parents[$0.uuidString] != nil } ? .peasant : .royal
+        let own = Set(panes.map(\.uuidString))
+        return panes.contains { parents[$0.uuidString].map { !own.contains($0) } ?? false } ? .peasant : .royal
     }
 
     var word: String {
@@ -54,7 +56,12 @@ final class OrcaTierBadge: NSView {
         layer?.addSublayer(art)
         setAccessibilityRole(.image)
         watch = SpawnCap.shared.$parents.sink { [weak self] parents in
-            DispatchQueue.main.async { self?.refresh(parents) }
+            // A helper joined or left its royal's card: its header's rows
+            // (OrcaStack) change too.
+            DispatchQueue.main.async {
+                self?.refresh(parents)
+                self?.superview?.needsLayout = true
+            }
         }
     }
 
@@ -85,6 +92,8 @@ final class OrcaTierBadge: NSView {
 
     private func refresh(_ parents: [String: String]) {
         tier = card.map { OrcaTier.of($0.surfaceTree.map(\.id), parents: parents) }
+        // A stack's rows show each terminal's tier instead (OrcaStack).
+        isHidden = card.map { !OrcaStack.headerRows(of: $0, parents: parents).isEmpty } ?? false
     }
 
     override func layout() {

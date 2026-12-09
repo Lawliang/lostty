@@ -78,11 +78,53 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   its own (Claude, Codex or Gemini), with a first message and a title
   (`--title`). The new card shows its branch from the start. Cards opened that way can't open more, so
   it never snowballs.
+- **Helpers share their royal's card.** When an agent opens a helper in
+  its own worktree, the helper doesn't get a card of its own: it joins the
+  royal's card. The card's title bar becomes a stack of rows, one per
+  terminal: the royal (crown) on top, then each helper (wool cap) in the
+  order it opened. Each row shows the agent's logo, its job (Feature,
+  Build, Verify…), its title and its session name. An agent names its job
+  with `lostty +job "Build"`: the royal when it starts, each helper as its
+  first step, as the open-terminal skill tells it. The job only labels the
+  row; it changes nothing the agent may do. Click a row to show that
+  terminal; the card shows one at a time. The row under the pointer and
+  the row being shown are tinted. Hover the shown row and a small chevron
+  appears beside its text: click it to fold the rows into one row of tabs
+  (Tab Mode), and again to unfold them (Thread Mode). Tabs that don't fit
+  scroll sideways. A helper opened with `--branch` (its own worktree)
+  still gets its own card.
+- **Smoke on a working tab.** While a terminal's Claude works, faint
+  wisps of ASCII smoke drift in from the left of its row or title bar.
+  When the work ends, no new wisps start and the last ones drift out. It
+  replaces the light that traced the card's edge, which is switched off
+  in code (`TraceStyle.deprecated`).
+- **A bottom bar you arrange.** A card's bottom bar is as tall as a tab
+  and holds modules in two lanes, one from each edge. It starts with the
+  usage ring (upper arc: what's left of the 5-hour limit; lower arc: the
+  week; hover either half to read it), the model (click to switch) and
+  the prompt wand (click to sharpen prompts). Click the empty middle of
+  the bar to edit it: every module shows a red X to remove it, and the
+  ones the bar lacks (context window, CPU, RAM) drop down as pills under
+  the card. Drag a pill into either lane to add it, drag a module to
+  reorder it or move it across, or drag it off the card to remove it.
+  Escape or a click elsewhere ends the edit. When the lanes meet, each
+  scrolls. Your bar is the same on every card, saved in
+  `editions/orca/bar.json`. Design: `design-handoff/quiet-precision/`.
+  The card follows the design too: a 1pt #38333E edge outside the tabs
+  and bar, 12pt corners, the terminal at 12.5pt on #19171D, inset 12pt
+  at the sides and 16pt at the top.
 - **Royal and peasant cards.** A card you opened (⌘T, ⌘N, a new card)
   wears a jewelled gold crown, tipped so it hangs on its top-right corner:
   it's royal. A card another terminal opened (or a race) wears a
   peasant's brown wool cap the same way: it's a peasant, and can't open
   more. Hover the badge to read which.
+  In the Quiet Precision look the corner badge goes: every card's header
+  is a row like a stack's (logo, job, crown or cap, name, then title),
+  so a lone card looks the same as one with helpers.
+  A plain shell (no Claude, Codex or Gemini running) has no bottom bar;
+  on its own in a card, its header slims to a strip with its folder, which
+  you still drag the card by. The tabs and bar come back when an agent
+  starts.
 - **Change a card's tier.** Right-click a card's title bar. A peasant
   has Make Royal: its line goes and it can open terminals again (handy
   when its royal was closed). A royal has Make Peasant…: the cards it
