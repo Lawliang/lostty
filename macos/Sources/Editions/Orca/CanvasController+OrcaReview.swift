@@ -30,22 +30,26 @@ extension CanvasController {
         zoom(toCard: id)
     }
 
-    /// The LOSTTY_VISUAL user var from pane `pane`: its page opens beside
-    /// its card, or comes forward reloaded when it's open already.
+    /// The LOSTTY_VISUAL user var from pane `pane`. A page already open
+    /// comes forward reloaded, in its tab. Each terminal keeps one visual
+    /// card: a new page from it opens as a tab there, so rounds on one
+    /// topic don't leave stale cards behind. A terminal's first page opens
+    /// in a card beside it.
     func orcaOpenVisual(_ path: String, from pane: UUID) {
         guard let page = OrcaVisual.page(path) else { return }
-        if let open = editionItems.values.compactMap({ $0 as? OrcaCardView }).first(where: {
-            ($0.contents as? OrcaVisualView)?.page == page
-        }) {
-            (open.contents as? OrcaVisualView)?.reload()
-            bringToFront(open.id)
+        let open = editionItems.values.compactMap { view in
+            (view as? OrcaCardView).flatMap { card in (card.contents as? OrcaVisualTabs).map { (card, $0) } }
+        }
+        if let (card, tabs) = open.first(where: { $0.1.has(page) }) ?? open.first(where: { $0.1.pane == pane }) {
+            tabs.show(page)
+            bringToFront(card.id)
             return
         }
         let card = cards.first { $0.surfaceTree.contains { $0.id == pane } }
         let frame = card.map {
             Self.besideFrame(of: $0.id, size: OrcaVisual.newSize, in: model, visible: scrollView.documentVisibleRect)
         } ?? model.placement(size: OrcaVisual.newSize, in: scrollView.documentVisibleRect)
-        orcaAddVisual(OrcaCanvasItem(frame: frame, kind: .visual(file: page.path)))
+        orcaAddVisual(OrcaCanvasItem(frame: frame, kind: .visual(file: page.path, pane: pane.uuidString)))
     }
 
     /// The edition's cards as they were: a page since deleted stays shut.
@@ -53,7 +57,8 @@ extension CanvasController {
         for item in OrcaCanvasItems.shared.saved() {
             switch item.kind {
             case .diff: orcaAddDiff(item)
-            case .visual(let file): if OrcaVisual.page(file) != nil { orcaAddVisual(item) }
+            case .visual(let file, let tabs, _):
+                if (tabs ?? [file]).contains(where: { OrcaVisual.page($0) != nil }) { orcaAddVisual(item) }
             }
         }
     }
@@ -151,19 +156,27 @@ extension CanvasController {
     // MARK: Visual cards
 
     private func orcaAddVisual(_ item: OrcaCanvasItem) {
-        guard case .visual(let file) = item.kind else { return }
-        let page = URL(fileURLWithPath: file)
-        let web = OrcaVisualView(page: page)
-        let reload = OrcaMenuAction.button(symbol: "arrow.clockwise", help: "Load the page again") { [weak web] in
-            web?.reload()
+        guard case .visual(let file, let saved, let pane) = item.kind else { return }
+        let pages = (saved ?? [file]).compactMap { OrcaVisual.page($0) }
+        guard !pages.isEmpty else { return }
+        let shown = pages.first { $0.path == file } ?? pages[pages.count - 1]
+        let tabs = OrcaVisualTabs(pages: pages, shown: shown, pane: pane.flatMap(UUID.init(uuidString:)))
+        let reload = OrcaMenuAction.button(symbol: "arrow.clockwise", help: "Load the page again") { [weak tabs] in
+            tabs?.reloadShown()
         }
         let view = OrcaCardView(
-            id: item.id, title: page.lastPathComponent, accessories: [reload], body: web, canvas: self
+            id: item.id, title: shown.lastPathComponent, accessories: [reload], body: tabs, canvas: self
         ) { [weak self] in self?.orcaClose(item.id) }
         let id = item.id
-        OrcaCanvasItems.shared.track(id) { [weak self] in
-            guard let self, let frame = model.card(id)?.frame else { return nil }
-            return OrcaCanvasItem(id: id, frame: frame, kind: .visual(file: file))
+        tabs.changed = { [weak view, weak tabs] in
+            guard let tabs else { return }
+            view?.title = tabs.shown.lastPathComponent
+            OrcaCanvasItems.shared.saveSoon()
+        }
+        OrcaCanvasItems.shared.track(id) { [weak self, weak tabs] in
+            guard let self, let tabs, let frame = model.card(id)?.frame else { return nil }
+            return OrcaCanvasItem(id: id, frame: frame, kind: .visual(
+                file: tabs.shown.path, tabs: tabs.pages.map(\.path), pane: tabs.pane?.uuidString))
         }
         view.moved = { OrcaCanvasItems.shared.saveSoon() }
         addEditionItem(view, id: id, frame: item.frame)

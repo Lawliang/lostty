@@ -99,4 +99,120 @@ final class OrcaVisualView: NSView, WKNavigationDelegate {
         decisionHandler(OrcaVisual.allows(navigationAction.request.url, page: page) ? .allow : .cancel)
     }
 }
+/// A visual card's pages, one tab each, in the order they came; the tab
+/// strip shows once there are two. Each page keeps its own view (and its
+/// scroll), and only the one shown is on screen. `lostty +visual` on a page
+/// shows its tab and reloads it; clicking a tab only shows it.
+@MainActor
+final class OrcaVisualTabs: NSView {
+    static let stripHeight: CGFloat = 28
+
+    /// The terminal whose pages these are.
+    let pane: UUID?
+    private(set) var pages: [URL]
+    private(set) var shown: URL
+    /// The tabs or the page shown changed.
+    var changed: () -> Void = {}
+    private var views: [String: OrcaVisualView] = [:]
+    private let strip = NSStackView()
+
+    init(pages: [URL], shown: URL, pane: UUID?) {
+        self.pages = pages
+        self.shown = shown
+        self.pane = pane
+        super.init(frame: .zero)
+        wantsLayer = true
+        strip.orientation = .horizontal
+        strip.spacing = 2
+        strip.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
+        strip.wantsLayer = true
+        strip.layer?.backgroundColor = NSColor(white: 1, alpha: 0.04).cgColor
+        addSubview(strip)
+        showTabs()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override var isFlipped: Bool { true }
+
+    func has(_ page: URL) -> Bool { pages.contains { $0.path == page.path } }
+
+    /// `lostty +visual` on `page`: its tab, added last when it's new, shown
+    /// with the page read again.
+    func show(_ page: URL) {
+        let fresh = !has(page)
+        if fresh { pages.append(page) }
+        shown = pages.first { $0.path == page.path } ?? page
+        if !fresh { views[shown.path]?.reload() }
+        showTabs()
+        changed()
+    }
+
+    func reloadShown() { views[shown.path]?.reload() }
+
+    private func view(for page: URL) -> OrcaVisualView {
+        if let view = views[page.path] { return view }
+        let view = OrcaVisualView(page: page)
+        views[page.path] = view
+        addSubview(view, positioned: .below, relativeTo: strip)
+        return view
+    }
+
+    private func showTabs() {
+        let current = view(for: shown)
+        for (path, view) in views { view.isHidden = path != shown.path }
+        current.isHidden = false
+        for button in strip.arrangedSubviews { strip.removeArrangedSubview(button); button.removeFromSuperview() }
+        for (index, page) in pages.enumerated() { strip.addArrangedSubview(tab(page, index: index)) }
+        strip.isHidden = pages.count < 2
+        needsLayout = true
+    }
+
+    private func tab(_ page: URL, index: Int) -> NSButton {
+        let selected = page.path == shown.path
+        let button = NSButton(title: "", target: self, action: #selector(pick(_:)))
+        button.tag = index
+        button.isBordered = false
+        button.wantsLayer = true
+        button.layer?.cornerRadius = 6
+        button.layer?.backgroundColor = selected ? NSColor(white: 1, alpha: 0.1).cgColor : nil
+        button.attributedTitle = NSAttributedString(string: "  \(page.deletingPathExtension().lastPathComponent)  ", attributes: [
+            .font: NSFont.systemFont(ofSize: 11.5, weight: selected ? .semibold : .regular),
+            .foregroundColor: selected ? NSColor.labelColor : NSColor.secondaryLabelColor,
+        ])
+        button.toolTip = page.path
+        let menu = NSMenu()
+        let close = NSMenuItem(title: "Close Tab", action: #selector(closeTab(_:)), keyEquivalent: "")
+        close.target = self
+        close.tag = index
+        menu.addItem(close)
+        button.menu = menu
+        button.heightAnchor.constraint(equalToConstant: Self.stripHeight - 6).isActive = true
+        return button
+    }
+
+    @objc private func pick(_ sender: NSButton) {
+        guard pages.indices.contains(sender.tag) else { return }
+        shown = pages[sender.tag]
+        showTabs()
+        changed()
+    }
+
+    @objc private func closeTab(_ sender: NSMenuItem) {
+        guard pages.count > 1, pages.indices.contains(sender.tag) else { return }
+        let page = pages.remove(at: sender.tag)
+        views.removeValue(forKey: page.path)?.removeFromSuperview()
+        if page.path == shown.path { shown = pages[min(sender.tag, pages.count - 1)] }
+        showTabs()
+        changed()
+    }
+
+    override func layout() {
+        super.layout()
+        let top = strip.isHidden ? 0 : Self.stripHeight
+        strip.frame = NSRect(x: 0, y: 0, width: bounds.width, height: Self.stripHeight)
+        for view in views.values { view.frame = NSRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top)) }
+    }
+}
 #endif

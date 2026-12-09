@@ -168,6 +168,9 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   Notes stay until an agent has them.
 - **See what agents make.** An agent can show you a chart or page in a card
   beside it (`lostty +visual <file>`). The page can't reach the internet.
+  Each terminal keeps one such card: its next page opens there as a tab,
+  and showing a page again reloads its tab, so nothing goes stale.
+  Right-click a tab to close it.
 - **Past sessions.** Right-click a zone to see its folder's earlier Claude
   conversations and resume one.
 - **Resolve conflicts.** When a merge or rebase stops on conflicts, the

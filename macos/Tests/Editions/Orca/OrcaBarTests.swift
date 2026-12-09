@@ -1,8 +1,10 @@
 #if os(macOS)
 import Foundation
+import SwiftUI
 import Testing
 @testable import Lostty
 
+@MainActor
 struct OrcaBarTests {
     @Test func aNewBarHasUsageModelAndWandOnTheLeft() {
         let groups = OrcaBarGroups()

@@ -62,6 +62,32 @@ struct OrcaVisualTests {
 }
 
 @MainActor
+struct OrcaVisualTabsTests {
+    private let a = URL(fileURLWithPath: "/tmp/v/a.html")
+    private let b = URL(fileURLWithPath: "/tmp/v/b.html")
+
+    @Test func aNewPageFromTheSameTerminalIsANewTabAndTheOldOneStays() {
+        let tabs = OrcaVisualTabs(pages: [a], shown: a, pane: UUID())
+        var changes = 0
+        tabs.changed = { changes += 1 }
+        tabs.show(b)
+        #expect(tabs.pages.map(\.path) == [a.path, b.path])
+        #expect(tabs.shown.path == b.path)
+        tabs.show(a)
+        #expect(tabs.pages.count == 2)
+        #expect(tabs.shown.path == a.path)
+        #expect(tabs.has(b) && !tabs.has(URL(fileURLWithPath: "/tmp/v/c.html")))
+        #expect(changes == 2)
+    }
+
+    @Test func aCardSavedBeforeTabsStillOpens() throws {
+        let old = #"{"visual":{"file":"/tmp/v/chart.html"}}"#
+        let kind = try JSONDecoder().decode(OrcaCanvasItem.Kind.self, from: Data(old.utf8))
+        #expect(kind == .visual(file: "/tmp/v/chart.html", tabs: nil, pane: nil))
+    }
+}
+
+@MainActor
 struct OrcaCanvasItemsTests {
     private let file = FileManager.default.temporaryDirectory
         .appendingPathComponent("orca-canvas-\(UUID().uuidString)/canvas.json")

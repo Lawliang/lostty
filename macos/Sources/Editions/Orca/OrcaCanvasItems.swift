@@ -8,8 +8,10 @@ struct OrcaCanvasItem: Codable, Equatable, Identifiable {
         /// What changed in `folder`'s repo, with the owner's notes not yet
         /// delivered.
         case diff(folder: String, notes: [OrcaReviewNote])
-        /// An agent's HTML page.
-        case visual(file: String)
+        /// An agent's HTML pages: the one shown (`file`), every tab in
+        /// order (`tabs`; nil for a card saved before tabs), and the pane
+        /// whose `lostty +visual` pages it holds.
+        case visual(file: String, tabs: [String]? = nil, pane: String? = nil)
     }
 
     var id = UUID()
