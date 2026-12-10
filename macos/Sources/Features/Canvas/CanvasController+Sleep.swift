@@ -51,7 +51,7 @@ extension CanvasController {
                 agent: LastSessionStore.shared.agent(in: id),
                 working: !runtime.phase(id).isOff,
                 asking: runtime.actions[id] != nil,
-                tasks: PaneTasks.shared.lists[id] != nil || runtime.pendingWork.contains(id),
+                tasks: PaneTasks.shared.hasRunning(id) || runtime.pendingWork.contains(id),
                 keptAwake: isKeptAwake(id, pid: pid),
                 guardWaiting: GuardRuntime.shared.pending(for: id) != nil,
                 focused: focused.contains(id),

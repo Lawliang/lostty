@@ -89,8 +89,9 @@ pub fn run(gpa: Allocator) !u8 {
             const note = take(alloc, pane, .zone_say);
             const others = if (note != null) othersLine(alloc, pane, input) else null;
             speakTexts(alloc, kind, "UserPromptSubmit", &.{ take(alloc, pane, .say), note, others, claimOnce(alloc, pane, input) });
-            if (protocol.finishedTasks(alloc, input)) |ids| for (ids) |id| {
-                const seq = protocol.encodeSequence(alloc, .shell_done, .{ .shell = .{ .id = id } }, tmux) catch continue;
+            if (protocol.finishedTasks(alloc, input)) |ended| for (ended) |task| {
+                const shell: protocol.Shell = .{ .id = task.id, .failed = if (task.failed) true else null };
+                const seq = protocol.encodeSequence(alloc, .shell_done, .{ .shell = shell }, tmux) catch continue;
                 stopped = if (stopped) |first| std.mem.concat(alloc, u8, &.{ first, seq }) catch first else seq;
             };
         },
@@ -107,7 +108,9 @@ pub fn run(gpa: Allocator) !u8 {
                 out = protocol.encodeSequence(alloc, .tool, .{ .action = working, .from = detail.from }, tmux) catch null;
                 record(alloc, .busy, null, detail.from.?);
             }
-            const shell = protocol.backgroundShell(alloc, input) orelse return say(alloc, out);
+            var shell = protocol.backgroundShell(alloc, input) orelse return say(alloc, out);
+            // A long output path leaves no room for the command.
+            if (!protocol.fits(alloc, .shell, .{ .shell = shell })) shell.command = null;
             const seq = protocol.encodeSequence(alloc, .shell, .{ .shell = shell }, tmux) catch return say(alloc, out);
             return say(alloc, if (out) |first| std.mem.concat(alloc, u8, &.{ first, seq }) catch seq else seq);
         },

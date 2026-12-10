@@ -35,12 +35,21 @@ pub const Subagent = struct {
 };
 
 /// A background shell Claude started: its task id, the description Claude
-/// gave it, and the file its output goes to. `shell_done` carries the id
-/// alone.
+/// gave it, its command (one line, cut short) for a name when there's no
+/// description, and the file its output goes to. `shell_done` carries the
+/// id, and `failed` when Claude Code said it failed.
 pub const Shell = struct {
     id: []const u8,
     description: ?[]const u8 = null,
+    command: ?[]const u8 = null,
     output: ?[]const u8 = null,
+    failed: ?bool = null,
+};
+
+/// A background task Claude Code's notice says ended, and whether it failed.
+pub const Finished = struct {
+    id: []const u8,
+    failed: bool = false,
 };
 
 /// A sleeping agent to wake: its pane, who messaged it and what, when the
@@ -231,7 +240,9 @@ pub fn backgroundShell(alloc: Allocator, root: std.json.Value) ?Shell {
     if (!std.mem.eql(u8, event, "PostToolUse") or !std.mem.eql(u8, tool, "Bash")) return null;
     const id = textField(root.object.get("tool_response") orelse return null, "backgroundTaskId") orelse return null;
     if (!isTaskId(id)) return null;
-    const description = if (root.object.get("tool_input")) |input_value| textField(input_value, "description") else null;
+    const input_value = root.object.get("tool_input");
+    const description = if (input_value) |v| textField(v, "description") else null;
+    const command = if (input_value) |v| textField(v, "command") else null;
     const output = if (textField(root, "scratchpad_dir")) |dir| if (std.fs.path.dirnamePosix(dir)) |session|
         std.fmt.allocPrint(alloc, "{s}/tasks/{s}.output", .{ session, id }) catch null
     else
@@ -239,26 +250,31 @@ pub fn backgroundShell(alloc: Allocator, root: std.json.Value) ?Shell {
     return .{
         .id = id,
         .description = if (description) |d| clean(alloc, d) catch null else null,
+        .command = if (command) |c| clean(alloc, c) catch null else null,
         .output = if (output) |o| if (o.len <= transcript_max) o else null else null,
     };
 }
 
 /// The background tasks a UserPromptSubmit says finished: the notice Claude
-/// Code prompts itself with names them. Null for a prompt the owner typed.
-pub fn finishedTasks(alloc: Allocator, root: std.json.Value) ?[]const []const u8 {
+/// Code prompts itself with names each, with a `<status>` (`completed`,
+/// `failed`, `killed`, `stopped`). Null for a prompt the owner typed.
+pub fn finishedTasks(alloc: Allocator, root: std.json.Value) ?[]const Finished {
     if (root != .object) return null;
     const event = stringField(root, "hook_event_name") orelse return null;
     if (!std.mem.eql(u8, event, "UserPromptSubmit")) return null;
     const text = stringField(root, "prompt") orelse return null;
     if (!std.mem.startsWith(u8, std.mem.trimLeft(u8, text, " \t\r\n"), "<task-notification>")) return null;
-    var ids: std.ArrayList([]const u8) = .empty;
+    var ids: std.ArrayList(Finished) = .empty;
     var rest = text;
     while (std.mem.indexOf(u8, rest, "<task-id>")) |start| {
         rest = rest[start + "<task-id>".len ..];
         const end = std.mem.indexOf(u8, rest, "</task-id>") orelse break;
         const id = rest[0..end];
-        if (isTaskId(id)) ids.append(alloc, id) catch return null;
         rest = rest[end..];
+        // Its status, before the next task's id.
+        const notice = rest[0 .. std.mem.indexOf(u8, rest, "<task-id>") orelse rest.len];
+        const failed = std.mem.indexOf(u8, notice, "<status>failed</status>") != null;
+        if (isTaskId(id)) ids.append(alloc, .{ .id = id, .failed = failed }) catch return null;
     }
     return ids.toOwnedSlice(alloc) catch null;
 }
@@ -924,6 +940,7 @@ test "claude protocol: a background Bash call names its shell and output" {
     )).?;
     try std.testing.expectEqualStrings("bbsacozcd", shell.id);
     try std.testing.expectEqualStrings("Print six ticks", shell.description.?);
+    try std.testing.expectEqualStrings("sleep 2", shell.command.?);
     try std.testing.expectEqualStrings("/private/tmp/claude-501/-p/9bfe/tasks/bbsacozcd.output", shell.output.?);
     // A foreground call, another tool, or an odd id names none.
     for ([_][]const u8{
@@ -944,8 +961,14 @@ test "claude protocol: a task notification prompt names the finished tasks" {
         \\{"hook_event_name":"UserPromptSubmit","prompt":"<task-notification>\n<task-id>bbsacozcd</task-id>\n<status>completed</status>\n</task-notification>\n<task-notification>\n<task-id>b2</task-id>\n</task-notification>"}
     )).?;
     try std.testing.expectEqual(@as(usize, 2), finished.len);
-    try std.testing.expectEqualStrings("bbsacozcd", finished[0]);
-    try std.testing.expectEqualStrings("b2", finished[1]);
+    try std.testing.expectEqualStrings("bbsacozcd", finished[0].id);
+    try std.testing.expect(!finished[0].failed);
+    try std.testing.expectEqualStrings("b2", finished[1].id);
+    const failed = finishedTasks(a, parseInput(a,
+        \\{"hook_event_name":"UserPromptSubmit","prompt":"<task-notification>\n<task-id>b3</task-id>\n<status>failed</status>\n</task-notification>\n<task-notification>\n<task-id>b4</task-id>\n<status>killed</status>\n</task-notification>"}
+    )).?;
+    try std.testing.expect(failed[0].failed);
+    try std.testing.expect(!failed[1].failed);
     try std.testing.expect(finishedTasks(a, parseInput(a,
         \\{"hook_event_name":"UserPromptSubmit","prompt":"fix the <task-id>x</task-id> parser"}
     )) == null);
@@ -964,6 +987,9 @@ test "claude protocol: a shell message carries the shell" {
     try std.testing.expectEqualStrings(
         \\{"v":1,"state":"shell_done","shell":{"id":"b1"}}
     , try decodeSequence(a, try encodeSequence(a, .shell_done, .{ .shell = .{ .id = "b1" } }, false)));
+    try std.testing.expectEqualStrings(
+        \\{"v":1,"state":"shell_done","shell":{"id":"b1","failed":true}}
+    , try decodeSequence(a, try encodeSequence(a, .shell_done, .{ .shell = .{ .id = "b1", .failed = true } }, false)));
 }
 
 test "claude protocol: kindFromArgs" {

@@ -216,7 +216,8 @@ enum TaskFeed {
 @MainActor
 final class TaskFeedModel: ObservableObject {
     @Published private(set) var entries: [String: TaskFeedEntry] = [:]
-    private var stamps: [String: Date] = [:]
+    /// When each task's file last changed: its last output.
+    @Published private(set) var stamps: [String: Date] = [:]
 
     func watch(_ tasks: [PaneTask], limit: Int) async {
         while !Task.isCancelled {
