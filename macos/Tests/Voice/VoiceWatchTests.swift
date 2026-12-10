@@ -35,8 +35,10 @@ struct VoiceWatchTests {
         _ = watch.update(VoiceFrame(words: "fix it", level: 2), now: start)
         _ = watch.update(VoiceFrame(words: "fix it", level: 2), now: start + 1)
         #expect(watch.sendsAt == start + 4)
-        // You start again just before it sends: the bar jumps before any word lands.
+        // You start again just before it sends: the bar empties before any word lands.
         #expect(watch.update(VoiceFrame(words: "fix it", level: 5), now: start + 3.9) == .wait)
+        #expect(watch.sendsAt == nil)
+        #expect(watch.progress(now: start + 3.9) == 0)
         #expect(watch.update(VoiceFrame(words: "fix it", level: 2), now: start + 4.5) == .wait)
         // Its words arrive in time, and nothing sends.
         _ = watch.update(VoiceFrame(words: "fix it and also", level: 3), now: start + 5)
@@ -58,8 +60,11 @@ struct VoiceWatchTests {
         _ = watch.update(VoiceFrame(words: "fix it", level: 1), now: start)
         _ = watch.update(VoiceFrame(words: "fix it", level: 1), now: start + 1)
         _ = watch.update(VoiceFrame(words: "fix it", level: 6), now: start + 3.5)
-        #expect(watch.update(VoiceFrame(words: "fix it", level: 1), now: start + 5) == .wait)
-        #expect(watch.update(VoiceFrame(words: "fix it", level: 1), now: start + 5.5) == .send)
+        // The pause starts over: a second of quiet, then the countdown.
+        #expect(watch.update(VoiceFrame(words: "fix it", level: 1), now: start + 4.5) == .wait)
+        #expect(watch.sendsAt == start + 7.5)
+        #expect(watch.update(VoiceFrame(words: "fix it", level: 1), now: start + 7) == .wait)
+        #expect(watch.update(VoiceFrame(words: "fix it", level: 1), now: start + 7.5) == .send)
     }
 
     @Test func silenceFromTheStartNeverSends() {

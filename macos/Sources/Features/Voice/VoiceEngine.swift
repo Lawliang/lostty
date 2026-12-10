@@ -57,8 +57,9 @@ actor VoiceEngine {
         let list = try? await VocabularyBoostingSession(
             vocabulary: CustomVocabularyContext(terms: words.map { CustomVocabularyTerm(text: $0) }),
             ctcModels: try await CtcModels.downloadAndLoad(),
-            // FluidAudio's settings for dictation, where a wrong word costs more than a miss.
-            thresholds: .default)
+            // FluidAudio's settings for dictation, where a wrong word costs more than a miss:
+            // `.default` favours recall and turned "testing" into "Gemini".
+            thresholds: .init(cbw: 0, minSimilarity: 0.7))
         return Loaded(models: models, manager: manager, words: list)
     }
 }

@@ -13,16 +13,14 @@ struct VoiceFrame: Equatable {
 /// When a dictation sends itself: once words have come in and none has for
 /// `quiet` seconds, an unseen `countdown` starts, and when it runs out the
 /// message goes. New words call it off. A sound level `maybeSpeech` over
-/// the quietest so far (the room's) may be you talking again before the
-/// words land, so the send waits `listen` seconds past it.
+/// the quietest so far (the room's) is you talking again before the
+/// words land: it empties the send bar and starts the pause over.
 struct VoiceWatch: Equatable {
     /// The pause after your last word before the countdown starts.
     static let quiet: TimeInterval = 1
     static let countdown: TimeInterval = 3
     /// How far over the room's level counts as maybe speech.
     static let maybeSpeech = 2
-    /// How long the send waits after maybe speech, for its words.
-    static let listen: TimeInterval = 2
 
     enum Step: Equatable { case wait, send }
 
@@ -59,10 +57,13 @@ struct VoiceWatch: Equatable {
             typed(now: now)
             return .wait
         }
+        // Your voice holds the send as soon as it's heard, before its words land.
+        if loud, !words.isEmpty {
+            typed(now: now)
+            return .wait
+        }
         if let sendsAt {
-            let waits = loud ? max(sendsAt, now.addingTimeInterval(Self.listen)) : sendsAt
-            self.sendsAt = waits
-            return now >= waits ? .send : .wait
+            return now >= sendsAt ? .send : .wait
         }
         if let heard, now.timeIntervalSince(heard) >= Self.quiet {
             sendsAt = now.addingTimeInterval(Self.countdown)
