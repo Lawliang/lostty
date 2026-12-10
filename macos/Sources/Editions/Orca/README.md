@@ -115,7 +115,10 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
 - **A bottom bar you arrange.** A card's bottom bar is as tall as a tab
   and holds modules in two lanes, one from each edge. It starts with the
   usage ring (upper arc: what's left of the 5-hour limit; lower arc: the
-  week; hover either half to read it), the model (click to switch) and
+  week; hover either half to read it; each tab shows the plan of the
+  agent running in it: Claude's from its status line, Codex's sent by its
+  hook at each turn's end, Gemini's asked of `agy usage` every two minutes
+  while a Gemini tab shows), the model (click to switch) and
   the prompt wand (click to sharpen prompts). Click the empty middle of
   the bar to edit it: every module shows a red X to remove it, and the
   ones the bar lacks (context window, CPU, RAM) drop down as pills under

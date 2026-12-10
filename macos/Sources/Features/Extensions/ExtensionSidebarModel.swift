@@ -90,14 +90,23 @@ final class ExtensionSidebarModel: ObservableObject {
 
     /// The strip of the focused pane's subagents and shells shows under the
     /// bottom bar (PaneTaskStrip).
-    @Published private(set) var showsTasks = false
+    var showsTasks: Bool { taskStripHeight > 0 }
+    /// The strip's height: a row each, up to its cap. While it shows it
+    /// only grows, so rows coming and going don't bounce the window; it
+    /// fits its rows again when it empties, folds, or another pane is
+    /// focused.
+    @Published private(set) var taskStripHeight: CGFloat = 0
+    /// Whether the strip shows all its rows rather than the first few.
+    @Published private(set) var tasksExpanded = false
     /// The one shown in the terminal's place (PaneTaskView), by id.
     @Published private(set) var openTaskID: String?
     /// Grows the window (or card) by `delta`, or shrinks it for a negative
     /// one, so the terminal keeps its size as the strip comes and goes;
     /// false when it can't. Set by the window's controller.
     var resizeForTasks: @MainActor (CGFloat) -> Bool = { _ in false }
-    private var grewForTasks = false
+    /// How much the window grew for the strip, to give back when it goes.
+    private var grownForTasks: CGFloat = 0
+    private var tasksPane: UUID?
     private var tasksWatch: AnyCancellable?
 
     /// The Branches panel's state; idle until Branches opens.
@@ -118,7 +127,7 @@ final class ExtensionSidebarModel: ObservableObject {
         showsNotifications = notifications
         tasksWatch = PaneTasks.shared.$lists.combineLatest($focusedSurfaceID)
             .sink { [weak self] lists, pane in
-                MainActor.assumeIsolated { self?.tasksChanged(pane.flatMap { lists[$0] } ?? []) }
+                MainActor.assumeIsolated { self?.tasksChanged(pane.flatMap { lists[$0] } ?? [], pane: pane) }
             }
     }
 
@@ -137,19 +146,34 @@ final class ExtensionSidebarModel: ObservableObject {
         focusTerminal()
     }
 
-    /// The focused pane's tasks changed: the strip comes or goes, growing
-    /// or shrinking the window first so the terminal is laid out once.
-    private func tasksChanged(_ list: [PaneTask]) {
+    /// Shows all the strip's rows, or folds it back to the first few.
+    func toggleTasksExpanded() {
+        tasksExpanded.toggle()
+        let list = focusedSurfaceID.flatMap { PaneTasks.shared.lists[$0] } ?? []
+        setTaskStripHeight(PaneTaskStrip.height(rows: list.count, expanded: tasksExpanded))
+    }
+
+    /// The focused pane's tasks changed: the strip comes, grows or goes,
+    /// resizing the window first so the terminal is laid out once.
+    private func tasksChanged(_ list: [PaneTask], pane: UUID?) {
         if let open = openTaskID, !list.contains(where: { $0.id == open }) { closeTask() }
-        let shown = !list.isEmpty
-        guard shown != showsTasks else { return }
-        if shown {
-            grewForTasks = resizeForTasks(PaneTaskStrip.height)
-        } else if grewForTasks {
-            _ = resizeForTasks(-PaneTaskStrip.height)
-            grewForTasks = false
+        if list.isEmpty || pane != tasksPane { tasksExpanded = false }
+        let fits = PaneTaskStrip.height(rows: list.count, expanded: tasksExpanded)
+        let samePane = pane == tasksPane
+        tasksPane = pane
+        setTaskStripHeight(list.isEmpty || !samePane ? fits : max(fits, taskStripHeight))
+    }
+
+    private func setTaskStripHeight(_ height: CGFloat) {
+        guard height != taskStripHeight else { return }
+        let target = height > 0 ? height : 0
+        let delta = target - grownForTasks
+        // Grow only from a window that grew for the strip already, or for
+        // its first rows; shrink by no more than it grew.
+        if delta != 0, grownForTasks > 0 || taskStripHeight == 0 || delta < 0, resizeForTasks(delta) {
+            grownForTasks += delta
         }
-        showsTasks = shown
+        taskStripHeight = target
     }
 
     /// Clicking an icon opens its extension; clicking the open one closes it.

@@ -172,11 +172,12 @@ enum ClaudeMessage {
             return state == "subagent" ? .started(PaneTask(id: id, kind: .subagent, title: type, path: transcript)) : .finished(id)
         case "shell":
             guard let shell = object["shell"] as? [String: Any], let id = shell["id"] as? String, !id.isEmpty else { return nil }
-            let title = (shell["description"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Shell"
+            let title = (shell["description"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                ?? (shell["command"] as? String).flatMap(PaneTask.name(command:)) ?? "Shell"
             return .started(PaneTask(id: id, kind: .shell, title: title, path: shell["output"] as? String))
         case "shell_done":
-            guard let id = (object["shell"] as? [String: Any])?["id"] as? String, !id.isEmpty else { return nil }
-            return .finished(id)
+            guard let shell = object["shell"] as? [String: Any], let id = shell["id"] as? String, !id.isEmpty else { return nil }
+            return .finished(id, failed: shell["failed"] as? Bool ?? false)
         default:
             return nil
         }
@@ -190,8 +191,9 @@ enum ClaudeMessage {
 
     enum TaskEvent: Equatable {
         case started(PaneTask)
-        /// A subagent or background task finished, by id.
-        case finished(String)
+        /// A subagent or background task finished, by id, and whether it
+        /// failed.
+        case finished(String, failed: Bool = false)
     }
 
     private static func object(_ value: String) -> [String: Any]? {

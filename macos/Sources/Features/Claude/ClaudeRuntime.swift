@@ -197,7 +197,7 @@ final class ClaudeRuntime: ObservableObject {
             SleepSignals.shared.turnStarted(id)
         case .idle where !asks:
             // A Stop with subagents or shells still working says `agents`.
-            PaneTasks.shared.clear(id)
+            PaneTasks.shared.settle(id)
         case .exit: hookTurns[id] = nil
         default: break
         }

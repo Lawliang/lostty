@@ -11,6 +11,7 @@ const peers = @import("peers.zig");
 const wire = @import("guard/wire.zig");
 const orca = @import("editions/orca/state.zig");
 const outbox = @import("claude/outbox.zig");
+const agent_usage = @import("claude/agent_usage.zig");
 
 pub const Options = struct {
     pub fn deinit(self: Options) void {
@@ -70,6 +71,8 @@ pub fn run(gpa: Allocator) !u8 {
     // A subagent or background task finishing is said first, then whatever
     // its stop or prompt means.
     var stopped: ?[]u8 = null;
+    // Codex's plan limits from its session log, said with its turn's end.
+    var limits: ?[]u8 = null;
     switch (state) {
         // A prompt: give Claude what's queued for it, then say busy. A
         // zone's note comes with the zone's other agents as they are now,
@@ -86,8 +89,9 @@ pub fn run(gpa: Allocator) !u8 {
             const note = take(alloc, pane, .zone_say);
             const others = if (note != null) othersLine(alloc, pane, input) else null;
             speakTexts(alloc, kind, "UserPromptSubmit", &.{ take(alloc, pane, .say), note, others, claimOnce(alloc, pane, input) });
-            if (protocol.finishedTasks(alloc, input)) |ids| for (ids) |id| {
-                const seq = protocol.encodeSequence(alloc, .shell_done, .{ .shell = .{ .id = id } }, tmux) catch continue;
+            if (protocol.finishedTasks(alloc, input)) |ended| for (ended) |task| {
+                const shell: protocol.Shell = .{ .id = task.id, .failed = if (task.failed) true else null };
+                const seq = protocol.encodeSequence(alloc, .shell_done, .{ .shell = shell }, tmux) catch continue;
                 stopped = if (stopped) |first| std.mem.concat(alloc, u8, &.{ first, seq }) catch first else seq;
             };
         },
@@ -104,7 +108,9 @@ pub fn run(gpa: Allocator) !u8 {
                 out = protocol.encodeSequence(alloc, .tool, .{ .action = working, .from = detail.from }, tmux) catch null;
                 record(alloc, .busy, null, detail.from.?);
             }
-            const shell = protocol.backgroundShell(alloc, input) orelse return say(alloc, out);
+            var shell = protocol.backgroundShell(alloc, input) orelse return say(alloc, out);
+            // A long output path leaves no room for the command.
+            if (!protocol.fits(alloc, .shell, .{ .shell = shell })) shell.command = null;
             const seq = protocol.encodeSequence(alloc, .shell, .{ .shell = shell }, tmux) catch return say(alloc, out);
             return say(alloc, if (out) |first| std.mem.concat(alloc, u8, &.{ first, seq }) catch seq else seq);
         },
@@ -141,6 +147,9 @@ pub fn run(gpa: Allocator) !u8 {
             };
             state = protocol.refine(state, input) orelse return say(alloc, stopped);
             if (state == .idle) detail.transcript = protocol.transcriptPath(input);
+            if (kind == .codex) if (protocol.transcriptPath(input)) |log| if (agent_usage.fromCodexLog(alloc, log)) |json| {
+                limits = protocol.encodeUserVar(alloc, agent_usage.user_var_name, json, tmux) catch null;
+            };
             detail.pending = protocol.pendingWork(input);
         },
         .tool => tool: {
@@ -186,7 +195,7 @@ pub fn run(gpa: Allocator) !u8 {
     if (state == .exit) unmark(marker);
 
     const seq = protocol.encodeSequence(alloc, state, detail, tmux) catch return say(alloc, stopped);
-    const both = if (stopped) |first| std.mem.concat(alloc, u8, &.{ first, seq }) catch seq else seq;
+    const both = std.mem.concat(alloc, u8, &.{ stopped orelse "", limits orelse "", seq }) catch seq;
     _ = say(alloc, both);
     record(alloc, state, detail.wait, detail.from.?);
     return 0;
@@ -557,6 +566,7 @@ test "claude state: the kernel names the parent and terminal ps names" {
 test {
     _ = @import("claude/agent_out.zig");
     _ = @import("claude/outbox.zig");
+    _ = @import("claude/agent_usage.zig");
     _ = @import("claude/protocol.zig");
     _ = @import("editions/orca/state.zig");
     _ = @import("claude/sleep.zig");
