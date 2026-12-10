@@ -93,6 +93,11 @@ final class VoiceRecorder: @unchecked Sendable {
         lock.withLock { (samples, VoiceLevel.of(rms)) }
     }
 
+    /// The last loudness (RMS), without copying the samples.
+    var level: Float {
+        lock.withLock { rms }
+    }
+
     private func take(_ buffer: AVAudioPCMBuffer) {
         guard let converter else { return }
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * format.sampleRate / buffer.format.sampleRate) + 64

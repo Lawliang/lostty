@@ -29,6 +29,8 @@ struct VoiceWatch: Equatable {
     var words = ""
     var heard: Date?
     var sendsAt: Date?
+    /// When the countdown started.
+    var countdownFrom: Date?
     /// The quietest level so far: the room.
     var room: Int?
 
@@ -36,6 +38,13 @@ struct VoiceWatch: Equatable {
     mutating func typed(now: Date) {
         heard = now
         sendsAt = nil
+        countdownFrom = nil
+    }
+
+    /// How far the countdown to the send has gone, 0 to 1: the send bar.
+    func progress(now: Date) -> Double {
+        guard let sendsAt, let countdownFrom, sendsAt > countdownFrom else { return 0 }
+        return min(1, max(0, now.timeIntervalSince(countdownFrom) / sendsAt.timeIntervalSince(countdownFrom)))
     }
 
     mutating func update(_ frame: VoiceFrame, now: Date) -> Step {
@@ -47,8 +56,7 @@ struct VoiceWatch: Equatable {
         }
         if frame.words != words {
             words = frame.words
-            heard = now
-            sendsAt = nil
+            typed(now: now)
             return .wait
         }
         if let sendsAt {
@@ -58,27 +66,45 @@ struct VoiceWatch: Equatable {
         }
         if let heard, now.timeIntervalSince(heard) >= Self.quiet {
             sendsAt = now.addingTimeInterval(Self.countdown)
+            countdownFrom = now
         }
         return .wait
     }
 }
 
-/// The words as the pill shows them while you talk: each pass hears the
-/// whole recording again, so the words both passes agree on are settled
-/// and the rest may still change.
-struct VoiceText: Equatable {
-    private(set) var settled = ""
-    private(set) var changing = ""
-    private var last: [Substring] = []
+/// The words as the captions show them. Each pass hears the whole
+/// recording again: a word already shown that a pass changes is fixed in
+/// place, and new words queue to come in one by one, `pace` apart, so
+/// the captions read as live rather than jumping a chunk each pass.
+struct VoiceWords: Equatable {
+    struct Word: Equatable, Identifiable {
+        let id: Int
+        var text: String
+        /// When it comes in.
+        var shows: Date
+        /// When a pass last changed it, after it showed.
+        var fixed: Date?
+    }
 
-    var all: String { [settled, changing].filter { !$0.isEmpty }.joined(separator: " ") }
+    static let pace: TimeInterval = 0.07
+    private(set) var words: [Word] = []
+    private var made = 0
 
-    mutating func heard(_ text: String) {
-        let words = text.split(whereSeparator: \.isWhitespace)
-        let agreed = zip(words, last).prefix { $0 == $1 }.count
-        settled = words.prefix(agreed).joined(separator: " ")
-        changing = words.dropFirst(agreed).joined(separator: " ")
-        last = words
+    var text: String { words.map(\.text).joined(separator: " ") }
+
+    mutating func heard(_ text: String, now: Date) {
+        let heard = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        if words.count > heard.count { words.removeLast(words.count - heard.count) }
+        for index in words.indices where words[index].text != heard[index] {
+            words[index].text = heard[index]
+            if words[index].shows <= now { words[index].fixed = now }
+        }
+        var at = words.last.map { max(now, $0.shows + Self.pace) } ?? now
+        for word in heard.dropFirst(words.count) {
+            words.append(Word(id: made, text: word, shows: at))
+            made += 1
+            at += Self.pace
+        }
     }
 }
 

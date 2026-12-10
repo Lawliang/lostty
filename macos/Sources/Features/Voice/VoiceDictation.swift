@@ -5,9 +5,10 @@ import os
 
 /// Backtick dictation for every agent: in a pane running Claude, Codex or
 /// Gemini, the backtick key starts Lostty listening (Parakeet, on this
-/// Mac) and a pill at the bottom of the pane shows the words as they come,
-/// settling as it hears more. When you stop talking (VoiceWatch) the words
-/// are typed into the agent and sent. Backtick again sends at once, Escape
+/// Mac) and captions across the bottom of the pane show the words as they
+/// come (VoiceCaptions). When you stop talking the send bar fills
+/// (VoiceWatch), and when it's full the words are typed into the agent and
+/// sent. Backtick again sends at once, Escape
 /// drops it, and typing in the pane holds the send. Elsewhere backtick is
 /// just a backtick.
 @MainActor
@@ -15,6 +16,8 @@ final class VoiceDictation {
     static let shared = VoiceDictation()
     static let key = "`"
     static let tick: TimeInterval = 0.3
+    /// How often the sound wave moves.
+    static let waveTick: TimeInterval = 0.05
     /// How long it listens to nothing before it gives up.
     static let giveUp: TimeInterval = 20
     private static let escape: UInt16 = 53
@@ -25,11 +28,9 @@ final class VoiceDictation {
     private final class Take {
         let pane: UUID
         let recorder = VoiceRecorder()
-        let pill = VoicePill()
+        let captions = VoiceCaptions()
         let started = Date()
         var watch = VoiceWatch()
-        var text = VoiceText()
-        var levels: [Int] = []
         var listening = false
 
         init(pane: UUID) { self.pane = pane }
@@ -37,6 +38,7 @@ final class VoiceDictation {
 
     private var take: Take?
     private var timer: Timer?
+    private var waveTimer: Timer?
 
     func start() {
         _ = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
@@ -77,7 +79,7 @@ final class VoiceDictation {
             }
             return
         default:
-            VoicePill.flash("Allow Lostty the microphone in System Settings › Privacy", on: view)
+            VoiceCaptions.flash("Allow Lostty the microphone in System Settings › Privacy", on: view)
             return
         }
         let take = Take(pane: view.id)
@@ -85,15 +87,20 @@ final class VoiceDictation {
             try take.recorder.start()
         } catch {
             Self.log.error("voice: no mic: \(error.localizedDescription, privacy: .public)")
-            VoicePill.flash("Lostty can't hear the microphone", on: view)
+            VoiceCaptions.flash("Lostty can't hear the microphone", on: view)
             return
         }
         self.take = take
-        take.pill.attach(to: view)
-        take.pill.show(nil, levels: [])
-        timer?.invalidate()
+        take.captions.model.progress = { [weak take] now in take?.watch.progress(now: now) ?? 0 }
+        take.captions.attach(to: view)
         timer = Timer.scheduledTimer(withTimeInterval: Self.tick, repeats: true) { _ in
             MainActor.assumeIsolated { VoiceDictation.shared.listen() }
+        }
+        waveTimer = Timer.scheduledTimer(withTimeInterval: Self.waveTick, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                guard let take = VoiceDictation.shared.take else { return }
+                take.captions.model.level(Double(VoiceLevel.of(take.recorder.level) - 1) / 7)
+            }
         }
     }
 
@@ -102,18 +109,19 @@ final class VoiceDictation {
         guard let take else { return }
         guard PaneTyping.surface(take.pane) != nil else { return drop() }
         let heard = take.recorder.heard
-        take.levels = (take.levels + [heard.level]).suffix(3)
         guard !take.listening else { return }
         take.listening = true
         Task {
             let words = try? await VoiceEngine.shared.text(of: heard.samples)
             take.listening = false
             guard self.take === take else { return }
-            if let words { take.text.heard(words) }
-            take.pill.show(words == nil && take.text.all.isEmpty ? nil : take.text, levels: take.levels)
-            let step = take.watch.update(VoiceFrame(words: take.text.all, level: heard.level), now: Date())
+            let model = take.captions.model
+            let now = Date()
+            model.note = words == nil && model.words.words.isEmpty ? "Getting voice ready…" : nil
+            if let words { model.words.heard(words, now: now) }
+            let step = take.watch.update(VoiceFrame(words: model.words.text, level: heard.level), now: now)
             if step == .send { finish() }
-            if take.text.all.isEmpty && Date().timeIntervalSince(take.started) > Self.giveUp { drop() }
+            if model.words.words.isEmpty && now.timeIntervalSince(take.started) > Self.giveUp { drop() }
         }
     }
 
@@ -121,11 +129,13 @@ final class VoiceDictation {
     private func finish() {
         guard let take = end() else { return }
         let samples = take.recorder.heard.samples
-        take.pill.sending()
+        let model = take.captions.model
         Task {
-            let words = (try? await VoiceEngine.shared.text(of: samples)) ?? take.text.all
-            take.pill.remove()
-            let message = words.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let words = try? await VoiceEngine.shared.text(of: samples) { model.words.heard(words, now: Date()) }
+            model.note = nil
+            model.sent = true
+            take.captions.remove(after: 0.6)
+            let message = model.words.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !message.isEmpty else { return }
             PaneTyping.type(take.pane, [.text(message)])
             try? await Task.sleep(for: .seconds(TicketDelivery.enterDelay))
@@ -134,7 +144,7 @@ final class VoiceDictation {
     }
 
     private func drop() {
-        end()?.pill.remove()
+        end()?.captions.remove()
     }
 
     @discardableResult
@@ -143,84 +153,10 @@ final class VoiceDictation {
         self.take = nil
         timer?.invalidate()
         timer = nil
+        waveTimer?.invalidate()
+        waveTimer = nil
         take.recorder.stop()
         return take
-    }
-}
-
-/// The pill at the bottom of a pane while it listens: a red dot, the last
-/// few sound levels, and the words, the settled ones bright and the ones
-/// that may still change dim. Long lines show their end.
-@MainActor
-final class VoicePill: NSView {
-    private let label = NSTextField(labelWithString: "")
-
-    init() {
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.backgroundColor = NSColor(srgbRed: 0x2B / 255, green: 0x28 / 255, blue: 0x31 / 255, alpha: 0.96).cgColor
-        layer?.cornerRadius = 14
-        translatesAutoresizingMaskIntoConstraints = false
-        label.lineBreakMode = .byTruncatingHead
-        label.maximumNumberOfLines = 1
-        label.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(label)
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
-            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
-            label.centerYAnchor.constraint(equalTo: centerYAnchor),
-            heightAnchor.constraint(equalToConstant: 28),
-        ])
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    func attach(to view: NSView) {
-        view.addSubview(self)
-        NSLayoutConstraint.activate([
-            centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -14),
-            widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -40),
-        ])
-    }
-
-    /// The words so far, or nil while the voice models load.
-    func show(_ text: VoiceText?, levels: [Int]) {
-        let line = NSMutableAttributedString()
-        line.append(Self.run("● ", .systemRed))
-        let bars = String(levels.map { VoiceFrame.bars[max(0, min(7, $0 - 1))] })
-        line.append(Self.run(bars.isEmpty ? "" : bars + "  ", .secondaryLabelColor))
-        guard let text else {
-            line.append(Self.run("Getting voice ready…", .secondaryLabelColor))
-            label.attributedStringValue = line
-            return
-        }
-        if text.all.isEmpty { line.append(Self.run("Listening…", .secondaryLabelColor)) }
-        line.append(Self.run(text.settled, .labelColor))
-        if !text.settled.isEmpty && !text.changing.isEmpty { line.append(Self.run(" ", .labelColor)) }
-        line.append(Self.run(text.changing, .secondaryLabelColor))
-        label.attributedStringValue = line
-    }
-
-    func sending() {
-        alphaValue = 0.7
-    }
-
-    func remove() {
-        removeFromSuperview()
-    }
-
-    /// A note in the pill for a few seconds.
-    static func flash(_ note: String, on view: NSView) {
-        let pill = VoicePill()
-        pill.attach(to: view)
-        pill.label.attributedStringValue = run(note, .secondaryLabelColor)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { pill.remove() }
-    }
-
-    private static func run(_ text: String, _ color: NSColor) -> NSAttributedString {
-        NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 12.5), .foregroundColor: color])
     }
 }
 #endif

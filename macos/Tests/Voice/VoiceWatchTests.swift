@@ -82,15 +82,31 @@ struct VoiceWatchTests {
         #expect(watch.update(VoiceFrame(words: "fix it"), now: start + 2.5) == .wait)
     }
 
-    @Test func wordsBothPassesAgreeOnSettle() {
-        var text = VoiceText()
-        text.heard("fix the")
-        #expect(text.settled.isEmpty && text.changing == "fix the")
-        text.heard("fix the header so")
-        #expect(text.settled == "fix the" && text.changing == "header so")
-        text.heard("fix the head is so the tabs")
-        #expect(text.settled == "fix the" && text.changing == "head is so the tabs")
-        #expect(text.all == "fix the head is so the tabs")
+    @Test func newWordsComeInOneByOneAndFixesStayInPlace() {
+        let start = Date()
+        var words = VoiceWords()
+        words.heard("fix the head", now: start)
+        let gaps = words.words.map { $0.shows.timeIntervalSince(start) }
+        #expect(zip(gaps, [0, 0.07, 0.14]).allSatisfy { abs($0 - $1) < 0.001 })
+        words.heard("fix the header so", now: start + 0.3)
+        #expect(words.text == "fix the header so")
+        #expect(words.words[2].fixed == start + 0.3)
+        #expect(words.words[3].shows == start + 0.3)
+        #expect(words.words.map(\.id) == [0, 1, 2, 3])
+        words.heard("fix the", now: start + 0.6)
+        #expect(words.text == "fix the")
+    }
+
+    @Test func theSendBarFillsOverTheCountdownAndEmptiesOnWords() {
+        let start = Date()
+        var watch = VoiceWatch()
+        _ = watch.update(VoiceFrame(words: "fix it"), now: start)
+        #expect(watch.progress(now: start + 0.5) == 0)
+        _ = watch.update(VoiceFrame(words: "fix it"), now: start + 1)
+        #expect(watch.progress(now: start + 2.5) == 0.5)
+        #expect(watch.progress(now: start + 9) == 1)
+        _ = watch.update(VoiceFrame(words: "fix it now"), now: start + 2.6)
+        #expect(watch.progress(now: start + 2.7) == 0)
     }
 
     @Test func levelsRunFromQuietToLoud() {
